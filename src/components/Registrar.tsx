@@ -1,10 +1,10 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { nuevoId } from "@/lib/almacen";
 import { fechaLarga } from "@/lib/fechas";
 import { interpretarConReglas } from "@/lib/interpretar-reglas";
-import { configActiva, hoyISO, type Configuracion, type Interpretacion, type Movimiento } from "@/lib/tipos";
+import { CATEGORIA_TRASPASO, configActiva, hoyISO, type Configuracion, type Interpretacion, type Movimiento } from "@/lib/tipos";
 import ResumenHoy from "./ResumenHoy";
 import { ListaMovimientos, campo, soloDigitos } from "./comunes";
 
@@ -32,29 +32,71 @@ export default function Registrar({
   const [error, setError] = useState<string | null>(null);
   const [borrador, setBorrador] = useState<Borrador | null>(null);
   const [escuchando, setEscuchando] = useState(false);
+  const [ayudaTeclado, setAyudaTeclado] = useState(false);
   const reconocimiento = useRef<SpeechRecognitionLike | null>(null);
+  const limite = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const campoTexto = useRef<HTMLTextAreaElement | null>(null);
   const activa = configActiva(config);
 
-  const hayMicPropio = typeof window !== "undefined" && !!(window.SpeechRecognition || window.webkitSpeechRecognition);
+  // En iPhone/iPad el reconocimiento de voz del navegador falla en la app instalada (queda pegado),
+  // así que ahí se usa el dictado del teclado de Apple, que funciona siempre.
+  const esIOS =
+    typeof navigator !== "undefined" &&
+    (/iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1));
+  const hayMicPropio =
+    !esIOS && typeof window !== "undefined" && !!(window.SpeechRecognition || window.webkitSpeechRecognition);
+
+  const terminarEscucha = () => {
+    if (limite.current) clearTimeout(limite.current);
+    limite.current = null;
+    try {
+      reconocimiento.current?.abort();
+    } catch {}
+    reconocimiento.current = null;
+    setEscuchando(false);
+  };
+
+  // Si se sale de la pantalla mientras escucha, se corta el micrófono
+  useEffect(() => terminarEscucha, []);
 
   const dictar = () => {
-    const Clase = window.SpeechRecognition || window.webkitSpeechRecognition;
-    if (!Clase) return;
-    if (escuchando) {
-      reconocimiento.current?.stop();
+    if (!hayMicPropio) {
+      // Abre el teclado: el dictado se hace con el micrófono del teclado
+      campoTexto.current?.focus();
+      setAyudaTeclado(true);
       return;
     }
+    if (escuchando) {
+      terminarEscucha();
+      return;
+    }
+    const Clase = window.SpeechRecognition || window.webkitSpeechRecognition;
+    if (!Clase) return;
     const r = new Clase();
     r.lang = "es-CL";
     r.interimResults = true;
     r.continuous = false;
-    r.onresult = (e) => setTexto(Array.from(e.results).map((res) => res[0].transcript).join(" "));
-    r.onerror = () => setError("No pude usar el micrófono. Prueba con el micrófono del teclado.");
-    r.onend = () => setEscuchando(false);
+    r.onresult = (e) => {
+      setTexto(Array.from(e.results).map((res) => res[0].transcript).join(" "));
+      const ultimo = e.results[e.results.length - 1] as unknown as { isFinal?: boolean };
+      if (ultimo?.isFinal) terminarEscucha();
+    };
+    r.onerror = () => {
+      setError("No pude usar el micrófono. Prueba con el micrófono del teclado.");
+      terminarEscucha();
+    };
+    r.onend = () => terminarEscucha();
     reconocimiento.current = r;
     setError(null);
     setEscuchando(true);
-    r.start();
+    // Nunca queda pegado: a los 12 segundos se corta solo
+    limite.current = setTimeout(terminarEscucha, 12000);
+    try {
+      r.start();
+    } catch {
+      setError("No pude usar el micrófono. Prueba con el micrófono del teclado.");
+      terminarEscucha();
+    }
   };
 
   const interpretar = async () => {
@@ -71,7 +113,8 @@ export default function Registrar({
         tipo: i.tipo,
         monto: i.monto ?? 0,
         cuentaId: activa.cuentas.find((c) => c.nombre === i.cuenta)?.id ?? null,
-        categoria: config.categorias.includes(i.categoria) ? i.categoria : "Otros",
+        cuentaDestinoId: activa.cuentas.find((c) => c.nombre === i.cuentaDestino)?.id ?? null,
+        categoria: i.tipo === "traspaso" || config.categorias.includes(i.categoria) ? i.categoria : "Otros",
         descripcion: i.descripcion,
         compromisoId: config.compromisos.find((g) => g.nombre === i.compromiso)?.id ?? null,
         textoOriginal: texto,
@@ -87,7 +130,8 @@ export default function Registrar({
   };
 
   const confirmar = () => {
-    if (!borrador || borrador.monto <= 0 || !borrador.cuentaId) return;
+    if (!borrador || !borradorValido(borrador)) return;
+    const esTraspaso = borrador.tipo === "traspaso";
     const mov: Movimiento = {
       id: nuevoId(),
       creadoEn: new Date().toISOString(),
@@ -96,8 +140,14 @@ export default function Registrar({
       monto: borrador.monto,
       cuentaId: borrador.cuentaId,
       categoria: borrador.categoria,
-      descripcion: borrador.descripcion,
-      compromisoId: borrador.compromisoId,
+      // En un traspaso la descripción se arma con los bancos elegidos (por si se completaron a mano)
+      descripcion:
+        esTraspaso && borrador.descripcion.startsWith("Traspaso ")
+          ? `Traspaso ${config.cuentas.find((c) => c.id === borrador.cuentaId)?.nombre} → ${config.cuentas.find((c) => c.id === borrador.cuentaDestinoId)?.nombre}`
+          : borrador.descripcion,
+      compromisoId: esTraspaso ? null : borrador.compromisoId,
+      cuentaDestinoId: esTraspaso ? borrador.cuentaDestinoId : null,
+      ...(esTraspaso ? { categoria: CATEGORIA_TRASPASO } : {}),
       textoOriginal: borrador.textoOriginal,
     };
     onGuardar([mov, ...movs]);
@@ -122,6 +172,7 @@ export default function Registrar({
         </label>
         <textarea
           id="frase"
+          ref={campoTexto}
           value={texto}
           onChange={(e) => setTexto(e.target.value)}
           rows={3}
@@ -129,15 +180,13 @@ export default function Registrar({
           className="w-full resize-none rounded-xl bg-slate-900 p-3 text-base outline-none ring-emerald-500 focus:ring-2"
         />
         <div className="mt-3 flex gap-2">
-          {hayMicPropio && (
-            <button
-              onClick={dictar}
-              className={`rounded-xl px-4 py-3 text-lg ${escuchando ? "animate-pulse bg-red-600" : "bg-slate-700"}`}
-              aria-label={escuchando ? "Detener dictado" : "Dictar"}
-            >
-              🎤
-            </button>
-          )}
+          <button
+            onClick={dictar}
+            className={`rounded-xl px-4 py-3 text-lg ${escuchando ? "animate-pulse bg-red-600" : "bg-slate-700"}`}
+            aria-label={escuchando ? "Detener dictado" : "Dictar"}
+          >
+            🎤
+          </button>
           <button
             onClick={interpretar}
             disabled={cargando || !texto.trim()}
@@ -146,9 +195,12 @@ export default function Registrar({
             {cargando ? "Interpretando…" : "Interpretar"}
           </button>
         </div>
-        {!hayMicPropio && (
-          <p className="mt-2 text-xs text-slate-400">Tip: usa el micrófono del teclado de tu teléfono para dictar.</p>
+        {!hayMicPropio && ayudaTeclado && (
+          <p className="mt-2 rounded-lg bg-slate-900 p-2 text-xs text-slate-300">
+            Toca el <b>🎙 micrófono del teclado</b> (abajo, junto a la barra espaciadora), habla y luego toca <b>Interpretar</b>.
+          </p>
         )}
+        {escuchando && <p className="mt-2 text-xs text-slate-400">Escuchando… toca 🎤 de nuevo para detener.</p>}
         {error && <p className="mt-2 text-sm text-red-400">{error}</p>}
         <details className="mt-3 text-xs text-slate-400">
           <summary className="cursor-pointer">¿Cómo decirlo?</summary>
@@ -209,9 +261,17 @@ function TarjetaConfirmacion({
       {borrador.aviso && <p className="text-xs text-amber-400">{borrador.aviso}</p>}
       {borrador.pregunta && <p className="rounded-lg bg-amber-900/40 p-2 text-sm text-amber-200">{borrador.pregunta}</p>}
 
-      <p className={`text-center text-2xl font-semibold ${borrador.tipo === "ingreso" ? "text-emerald-400" : "text-rose-300"}`}>
-        {borrador.tipo === "ingreso" ? "+ Suma" : "− Resta"} {borrador.monto ? borrador.monto.toLocaleString("es-CL") : "?"}
+      <p
+        className={`text-center text-2xl font-semibold ${
+          borrador.tipo === "ingreso" ? "text-emerald-400" : borrador.tipo === "traspaso" ? "text-sky-300" : "text-rose-300"
+        }`}
+      >
+        {borrador.tipo === "ingreso" ? "+ Suma" : borrador.tipo === "traspaso" ? "↔ Mueve" : "− Resta"}{" "}
+        {borrador.monto ? borrador.monto.toLocaleString("es-CL") : "?"}
       </p>
+      {borrador.tipo === "traspaso" && (
+        <p className="text-center text-xs text-slate-400">Pasa de un banco a otro: no cambia tu total.</p>
+      )}
       <p className="text-center text-sm text-slate-300">
         {fechaLarga(borrador.fecha)}
         {borrador.fechaDicha && <span className="text-slate-400"> (entendí “{borrador.fechaDicha}”)</span>}
@@ -223,6 +283,7 @@ function TarjetaConfirmacion({
           <select className={campo} value={borrador.tipo} onChange={(e) => set("tipo", e.target.value as Borrador["tipo"])}>
             <option value="gasto">Gasto (resta)</option>
             <option value="ingreso">Ingreso (suma)</option>
+            <option value="traspaso">Traspaso entre mis cuentas</option>
           </select>
         </label>
         <label className="text-xs text-slate-400">
@@ -235,7 +296,7 @@ function TarjetaConfirmacion({
           />
         </label>
         <label className="text-xs text-slate-400">
-          Cuenta
+          {borrador.tipo === "traspaso" ? "Desde" : "Cuenta"}
           <select className={campo} value={borrador.cuentaId ?? ""} onChange={(e) => set("cuentaId", e.target.value || null)}>
             <option value="">— Elegir —</option>
             {config.cuentas.map((c) => (
@@ -245,10 +306,28 @@ function TarjetaConfirmacion({
             ))}
           </select>
         </label>
+        {borrador.tipo === "traspaso" && (
+          <label className="text-xs text-slate-400">
+            Hacia
+            <select
+              className={campo}
+              value={borrador.cuentaDestinoId ?? ""}
+              onChange={(e) => set("cuentaDestinoId", e.target.value || null)}
+            >
+            <option value="">— Elegir —</option>
+              {config.cuentas.map((c) => (
+                <option key={c.id} value={c.id}>
+                  {c.nombre}
+                </option>
+              ))}
+            </select>
+          </label>
+        )}
         <label className="text-xs text-slate-400">
           Fecha
           <input type="date" className={campo} value={borrador.fecha} onChange={(e) => set("fecha", e.target.value)} />
         </label>
+        {borrador.tipo !== "traspaso" && (
         <label className="col-span-2 text-xs text-slate-400">
           Categoría
           <select className={campo} value={borrador.categoria} onChange={(e) => set("categoria", e.target.value)}>
@@ -257,10 +336,12 @@ function TarjetaConfirmacion({
             ))}
           </select>
         </label>
+        )}
         <label className="col-span-2 text-xs text-slate-400">
           Descripción
           <input className={campo} value={borrador.descripcion} onChange={(e) => set("descripcion", e.target.value)} />
         </label>
+        {borrador.tipo !== "traspaso" && (
         <label className="col-span-2 text-xs text-slate-400">
           Compromiso (pago o ingreso fijo)
           <select className={campo} value={borrador.compromisoId ?? ""} onChange={(e) => set("compromisoId", e.target.value || null)}>
@@ -274,7 +355,11 @@ function TarjetaConfirmacion({
               ))}
           </select>
         </label>
+        )}
       </div>
+      {borrador.tipo === "traspaso" && borrador.cuentaId && borrador.cuentaId === borrador.cuentaDestinoId && (
+        <p className="text-xs text-amber-300">Elige dos bancos distintos.</p>
+      )}
 
       <div className="flex gap-2">
         <button onClick={onCancelar} className="flex-1 rounded-xl bg-slate-700 py-3">
@@ -282,7 +367,7 @@ function TarjetaConfirmacion({
         </button>
         <button
           onClick={onConfirmar}
-          disabled={borrador.monto <= 0 || !borrador.cuentaId}
+          disabled={!borradorValido(borrador)}
           className="flex-1 rounded-xl bg-emerald-600 py-3 font-medium disabled:opacity-50"
         >
           ✓ Guardar
@@ -292,6 +377,13 @@ function TarjetaConfirmacion({
   );
 }
 
+/** Se puede guardar: monto y cuenta; en un traspaso, además, un destino distinto del origen */
+function borradorValido(b: Borrador) {
+  if (b.monto <= 0 || !b.cuentaId) return false;
+  if (b.tipo === "traspaso") return !!b.cuentaDestinoId && b.cuentaDestinoId !== b.cuentaId;
+  return true;
+}
+
 /* Tipos mínimos de la Web Speech API (no vienen en lib.dom de TypeScript) */
 interface SpeechRecognitionLike {
   lang: string;
@@ -299,6 +391,7 @@ interface SpeechRecognitionLike {
   continuous: boolean;
   start(): void;
   stop(): void;
+  abort(): void;
   onresult: ((e: { results: ArrayLike<ArrayLike<{ transcript: string }>> }) => void) | null;
   onerror: (() => void) | null;
   onend: (() => void) | null;

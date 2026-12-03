@@ -77,7 +77,7 @@ export default function Ajustes({
   };
 
   const quitarCuenta = (c: Cuenta) => {
-    const usados = movs.filter((m) => m.cuentaId === c.id).length;
+    const usados = movs.filter((m) => m.cuentaId === c.id || m.cuentaDestinoId === c.id).length;
     if (usados === 0) {
       if (confirm(`¿Quitar ${c.nombre}?`)) onConfig({ ...config, cuentas: config.cuentas.filter((x) => x.id !== c.id) });
     } else if (

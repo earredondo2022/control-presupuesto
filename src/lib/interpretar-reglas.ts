@@ -1,6 +1,6 @@
 import { cuotaEnMes, mesDe } from "./compromisos";
 import { extraerFecha, sinTildes } from "./fechas";
-import { PREFIJO_HIJOS, esCategoriaHijos, type Configuracion, type Interpretacion } from "./tipos";
+import { CATEGORIA_TERCEROS, CATEGORIA_TRASPASO, PREFIJO_HIJOS, esCategoriaHijos, type Configuracion, type Cuenta, type Interpretacion } from "./tipos";
 
 // Intérprete por reglas: no usa IA ni internet. Todo sale de la configuración
 // que defines en Ajustes (palabras de ingreso/gasto, apodos de cuentas,
@@ -56,12 +56,76 @@ function mejorCoincidencia<T>(texto: string, items: T[], palabrasDe: (x: T) => s
   return elegido;
 }
 
+/** Palabras que indican mover plata (a otra cuenta propia o a otra persona) */
+const PALABRAS_MOVER = [
+  "transferí", "transferir", "transfiero", "transferencia", "traspasé", "traspaso", "traspasar",
+  "pasé", "pasar", "paso", "moví", "mover",
+];
+
+/** Plata que te llega de otra persona: es un ingreso aunque diga "transferencia" ("me hicieron una transferencia al bci") */
+const PALABRAS_RECIBIR = [
+  "me transfirieron", "me depositaron", "me pagaron", "me devolvieron", "me hicieron", "me llegó", "me pasaron", "recibí",
+];
+
+// Lo que va antes del nombre de un banco: "… al bci" (destino) o "… de la scotia" (origen)
+const ANTES_DESTINO = /(?:^|\s)(?:a|al|hacia|para)\s+(?:la\s+|el\s+|mi\s+)?(?:cuenta\s+(?:del?\s+|de\s+la\s+)?)?$/;
+const ANTES_ORIGEN = /(?:^|\s)(?:de|del|desde)\s+(?:la\s+|el\s+|mi\s+)?(?:cuenta\s+(?:del?\s+|de\s+la\s+)?)?$/;
+
+/**
+ * ¿Es un traspaso entre tus propias cuentas? ("pasé 300 mil de la scotia al bci", "transferí 400 mil al bci")
+ * Si se nombra un solo banco como origen ("transferí 20 mil de banco de chile a Daniela"), es un gasto a otra persona.
+ */
+function detectarTraspaso(t: string, config: Configuracion): { origen: Cuenta | null; destino: Cuenta | null } | null {
+  if (!coincidencia(t, PALABRAS_MOVER) || coincidencia(t, PALABRAS_RECIBIR)) return null;
+  const nombradas = config.cuentas
+    .map((c) => ({ c, en: buscar(t, [c.nombre, ...c.alias]) }))
+    .filter((x) => x.en.largo > 0)
+    .sort((a, b) => a.en.inicio - b.en.inicio);
+  const antes = (x: (typeof nombradas)[number]) => t.slice(Math.max(0, x.en.inicio - 30), x.en.inicio);
+  const esDestino = (x: (typeof nombradas)[number]) => ANTES_DESTINO.test(antes(x));
+  const esOrigen = (x: (typeof nombradas)[number]) => ANTES_ORIGEN.test(antes(x));
+
+  if (nombradas.length >= 2) {
+    let destino = nombradas.find(esDestino);
+    let origen = nombradas.find((x) => x !== destino && esOrigen(x));
+    if (!destino && !origen) [origen, destino] = [nombradas[0], nombradas[1]];
+    else if (!destino) destino = nombradas.find((x) => x !== origen);
+    else if (!origen) origen = nombradas.find((x) => x !== destino);
+    return { origen: origen?.c ?? null, destino: destino?.c ?? null };
+  }
+  if (nombradas.length === 1 && esDestino(nombradas[0])) return { origen: null, destino: nombradas[0].c };
+  return null;
+}
+
 export function interpretarConReglas(texto: string, config: Configuracion, hoy: string): Interpretacion {
   // 1. Fecha (y se saca del texto para que no se confunda con el monto)
   const fechaDetectada = extraerFecha(texto, hoy);
   const { fecha, dicho } = fechaDetectada;
   let resto = fechaDetectada.resto;
   let t = sinTildes(resto);
+
+  // 1b. ¿Es un traspaso entre tus cuentas? No es gasto ni ingreso: solo mueve plata de un banco a otro.
+  const traspaso = detectarTraspaso(t, config);
+  if (traspaso) {
+    const monto = extraerMonto(resto);
+    const faltantes: string[] = [];
+    if (monto === null) faltantes.push("el monto");
+    if (!traspaso.origen) faltantes.push("desde qué banco");
+    if (!traspaso.destino) faltantes.push("hacia qué banco");
+    return {
+      tipo: "traspaso",
+      monto,
+      fecha,
+      fechaDicha: dicho,
+      cuenta: traspaso.origen?.nombre ?? null,
+      cuentaDestino: traspaso.destino?.nombre ?? null,
+      categoria: CATEGORIA_TRASPASO,
+      descripcion: `Traspaso ${traspaso.origen?.nombre ?? "?"} → ${traspaso.destino?.nombre ?? "?"}`,
+      compromiso: null,
+      pregunta: faltantes.length ? `Falta ${faltantes.join(" y ")}: complétalo abajo.` : null,
+      origen: "reglas",
+    };
+  }
 
   // 2. ¿Es un compromiso? ("hipotecario 1505", "sueldo", "netflix"…). Se saca del texto
   //    para que números del nombre (1505) no se confundan con el monto.
@@ -74,8 +138,10 @@ export function interpretarConReglas(texto: string, config: Configuracion, hoy: 
   }
 
   // 3. ¿Entró o salió plata? Un compromiso define su tipo; si no, mandan las palabras (gana gasto).
-  const esGasto = coincidencia(t, config.palabrasGasto) > 0;
-  const esIngreso = !esGasto && coincidencia(t, config.palabrasIngreso) > 0;
+  // "me transfirieron / me depositaron / me hicieron una transferencia…" siempre es plata que llega
+  const recibido = coincidencia(t, PALABRAS_RECIBIR) > 0;
+  const esGasto = !recibido && coincidencia(t, config.palabrasGasto) > 0;
+  const esIngreso = recibido || (!esGasto && coincidencia(t, config.palabrasIngreso) > 0);
   const tipo = compromiso?.tipo ?? (esIngreso ? "ingreso" : "gasto");
 
   // 4. Cuenta y categoría
@@ -95,8 +161,17 @@ export function interpretarConReglas(texto: string, config: Configuracion, hoy: 
   else {
     const encontrada = mejorCoincidencia(t, candidatas, ([nombre, palabras]) => [nombre.replace(PREFIJO_HIJOS, ""), ...palabras]);
     const otrosHijos = config.categorias.find((c) => esCategoriaHijos(c) && /otros/i.test(c));
+    // Plata enviada a una persona sin otra pista: "Transferencias a terceros" (puede ser pago, regalo o préstamo)
+    const aTercero = tipo === "gasto" && coincidencia(t, PALABRAS_MOVER) > 0 && config.categorias.includes(CATEGORIA_TERCEROS);
     categoria =
-      encontrada?.item[0] ?? (paraHijos && otrosHijos ? otrosHijos : tipo === "ingreso" ? "Otros ingresos" : "Otros");
+      encontrada?.item[0] ??
+      (paraHijos && otrosHijos
+        ? otrosHijos
+        : tipo === "ingreso"
+          ? "Otros ingresos"
+          : aTercero
+            ? CATEGORIA_TERCEROS
+            : "Otros");
   }
 
   // El sueldo, si no dices la cuenta, va a la cuenta del sueldo

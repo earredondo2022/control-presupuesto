@@ -42,7 +42,7 @@ export default function Calendario({
       if (!m.fecha.startsWith(mes)) continue;
       const t = (mapa[m.fecha] ??= { ingresos: 0, gastos: 0 });
       if (m.tipo === "ingreso") t.ingresos += m.monto;
-      else t.gastos += m.monto;
+      else if (m.tipo === "gasto") t.gastos += m.monto;
     }
     return mapa;
   }, [movs, mes]);

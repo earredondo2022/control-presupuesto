@@ -8,7 +8,7 @@ Los datos quedan **solo en el teléfono** (`localStorage`). GitHub Pages solo si
 
 ## Cómo funciona
 
-1. Dictas la frase (botón 🎤 en Android/Chrome, o el micrófono del teclado en iPhone).
+1. Dictas la frase. En iPhone, el botón 🎤 abre el teclado para usar su micrófono (el reconocimiento de voz del navegador se cuelga en la app instalada); en Android usa el reconocimiento del navegador y se corta solo a los 12 segundos.
 2. El **intérprete por reglas** (`src/lib/interpretar-reglas.ts`) la convierte en un movimiento en el mismo teléfono, sin internet, usando las palabras clave que defines en Ajustes:
    - palabras de ingreso (suman) y de gasto (restan); si aparecen ambas, gana gasto
    - apodos de cada banco ("la scotia", "cuenta rut")
@@ -17,6 +17,8 @@ Los datos quedan **solo en el teléfono** (`localStorage`). GitHub Pages solo si
 3. Revisas la tarjeta de confirmación (muestra si suma o resta y la fecha entendida), corriges si hace falta y guardas.
 
 Patrón recomendado: **cuándo + gasté/cobré + monto + en qué + qué cuenta**.
+
+**Traspasos entre tus cuentas**: *"pasé 300 mil de la scotia al bci"*, *"transferí 400 mil al bci"*. Mueven plata de un banco a otro sin cambiar el total; no cuentan como gasto ni ingreso. Si se nombra un solo banco como origen (*"transferí 20 mil de banco de chile a Daniela"*), es un gasto a otra persona.
 
 ## Pestañas
 

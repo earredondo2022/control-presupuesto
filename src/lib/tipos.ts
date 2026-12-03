@@ -1,5 +1,13 @@
 export type TipoMovimiento = "gasto" | "ingreso";
 
+/** Lo que se registra: un gasto, un ingreso o un traspaso entre tus propias cuentas (no cambia el total). */
+export type TipoRegistro = TipoMovimiento | "traspaso";
+
+export const CATEGORIA_TRASPASO = "Traspaso entre mis cuentas";
+
+/** Plata enviada a otra persona (pago, regalo, préstamo…): sale de tu cuenta, pero no se sabe de qué gasto se trata */
+export const CATEGORIA_TERCEROS = "Transferencias a terceros";
+
 /** "YYYY-MM" */
 export type Mes = string;
 
@@ -54,9 +62,12 @@ export interface Compromiso {
 export interface Movimiento {
   id: string;
   fecha: string; // YYYY-MM-DD
-  tipo: TipoMovimiento;
+  tipo: TipoRegistro;
   monto: number; // pesos chilenos, entero positivo
+  /** Cuenta del gasto o ingreso; en un traspaso, la cuenta desde la que sale la plata */
   cuentaId: string | null;
+  /** Solo en traspasos: la cuenta a la que llega la plata */
+  cuentaDestinoId?: string | null;
   categoria: string;
   descripcion: string;
   /** Si este movimiento es el pago (o cobro) de un compromiso */
@@ -106,15 +117,19 @@ const CATEGORIAS_V3: Record<string, string[]> = {
 
 const PALABRAS_HIJOS = ["hijo", "hija", "hijos", "hijas", "mi hijo", "mi hija", "mis hijos", "niños", "niño", "niña", "los chicos", "chiquillos", "cabros"];
 
+/** Transferencias a terceros (cuentan como gasto). Agregadas en la versión 4. */
+const PALABRAS_TRANSFERIR = ["transferir", "transferencia", "transfiero", "le transferí", "deposité"];
+
 /** Formas de decir que le diste plata a alguien (cuentan como gasto) */
 const PALABRAS_DAR = ["le di", "les di", "le pasé", "les pasé", "le transferí", "le deposité", "le compré", "les compré", "le recargué", "recargué"];
 
 /** Lo que devuelve la interpretación (IA o reglas locales) antes de confirmar. */
 export interface Interpretacion {
-  tipo: TipoMovimiento;
+  tipo: TipoRegistro;
   monto: number | null;
   fecha: string;
-  cuenta: string | null; // nombre de la cuenta
+  cuenta: string | null; // nombre de la cuenta (en un traspaso, la de origen)
+  cuentaDestino?: string | null; // solo en traspasos
   categoria: string;
   descripcion: string;
   compromiso: string | null; // nombre del compromiso
@@ -123,7 +138,7 @@ export interface Interpretacion {
   origen: "ia" | "reglas";
 }
 
-export const VERSION_CONFIG = 3;
+export const VERSION_CONFIG = 5;
 
 export const CONFIG_INICIAL: Configuracion = {
   cuentas: [
@@ -138,7 +153,7 @@ export const CONFIG_INICIAL: Configuracion = {
   ],
   palabrasGasto: [
     "gasté", "pagué", "compré", "me cobraron", "se cobra", "se cobró", "me sacaron", "me descontaron",
-    "saqué", "transferí", "giré", "salió", ...PALABRAS_DAR,
+    "saqué", "transferí", "giré", "salió", ...PALABRAS_TRANSFERIR, ...PALABRAS_DAR,
   ],
   palabrasHijos: PALABRAS_HIJOS,
   version: VERSION_CONFIG,
@@ -176,6 +191,7 @@ export const CONFIG_INICIAL: Configuracion = {
     "Seguros",
     "Impuestos y contador",
     "Comisiones bancarias",
+    "Transferencias a terceros",
     ...Object.keys(CATEGORIAS_HIJOS),
     "Hijos · Pensión de alimentos",
     "Sueldo",
@@ -249,6 +265,24 @@ export function normalizarConfig(entrada: Partial<Configuracion> & { gastosFijos
         : undefined,
       palabrasCategoria: c.palabrasCategoria ? { ...CATEGORIAS_V3, ...c.palabrasCategoria } : undefined,
       version: 3,
+    };
+  }
+
+  // Versión 4: "transferir", "transferencia"… cuentan como gasto
+  if ((c.version ?? 1) < 4) {
+    c = {
+      ...c,
+      palabrasGasto: c.palabrasGasto ? [...new Set([...c.palabrasGasto, ...PALABRAS_TRANSFERIR])] : undefined,
+      version: 4,
+    };
+  }
+
+  // Versión 5: categoría "Transferencias a terceros"
+  if ((c.version ?? 1) < 5) {
+    c = {
+      ...c,
+      categorias: c.categorias ? insertarAntesDe(c.categorias, "Otros ingresos", [CATEGORIA_TERCEROS]) : undefined,
+      version: 5,
     };
   }
 
