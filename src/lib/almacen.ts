@@ -2,8 +2,7 @@
 
 import { CONFIG_INICIAL, normalizarConfig, normalizarMovimiento, type Configuracion, type Movimiento } from "./tipos";
 
-// Etapa 1: los datos viven en el teléfono (localStorage).
-// Etapa 2: reemplazar estas funciones por llamadas a Supabase (ver supabase/schema.sql).
+// Los datos viven solo en el teléfono (localStorage). El respaldo es un archivo JSON (Ajustes → Respaldo).
 
 const K_CONFIG = "presupuesto.config.v1";
 const K_MOVS = "presupuesto.movimientos.v1";

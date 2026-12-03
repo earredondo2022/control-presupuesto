@@ -60,4 +60,3 @@ La carpeta `datos-personales/` (planilla, script de importación y respaldos) es
 - `src/lib/almacen.ts`: almacenamiento local y respaldo
 - `src/lib/tipos.ts`: modelo de datos y configuración inicial
 - `src/app/manifest.ts`, `public/sw.js`, `public/icon-*.png`: PWA
-- `supabase/schema.sql`: esquema para una futura sincronización entre dispositivos (no se usa aún)

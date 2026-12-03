@@ -5,6 +5,7 @@ import { nuevoId } from "@/lib/almacen";
 import { fechaLarga } from "@/lib/fechas";
 import { interpretarConReglas } from "@/lib/interpretar-reglas";
 import { configActiva, hoyISO, type Configuracion, type Interpretacion, type Movimiento } from "@/lib/tipos";
+import ResumenHoy from "./ResumenHoy";
 import { ListaMovimientos, campo, soloDigitos } from "./comunes";
 
 // Borrador editable que se muestra en la tarjeta de confirmación
@@ -113,6 +114,8 @@ export default function Registrar({
 
   return (
     <section className="space-y-4">
+      <ResumenHoy config={config} movs={movs} onMovs={onGuardar} onConfig={onConfig} />
+
       <div className="rounded-2xl bg-slate-800 p-4">
         <label htmlFor="frase" className="mb-2 block text-sm text-slate-300">
           Dime qué pasó con tu plata

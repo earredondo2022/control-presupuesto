@@ -52,7 +52,7 @@ export default function Inicio() {
         {pestana === "registrar" && <Registrar config={config} movs={movs} onGuardar={actualizarMovs} onConfig={actualizarConfig} />}
         {pestana === "calendario" && <Calendario config={config} movs={movs} onCambiar={actualizarMovs} />}
         {pestana === "proyeccion" && (
-          <Proyeccion config={config} movs={movs} onMovs={actualizarMovs} />
+          <Proyeccion config={config} movs={movs} onMovs={actualizarMovs} onConfig={actualizarConfig} />
         )}
         {pestana === "ajustes" && (
           <Ajustes

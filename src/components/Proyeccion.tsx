@@ -1,10 +1,11 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { nuevoId } from "@/lib/almacen";
-import { describirDia, mesDe, mesRealDe, nombreMes, proyectar, sumarMeses, type Estado, type ItemMes, type MesProyectado } from "@/lib/compromisos";
+import { describirDia, mesDe, nombreMes, proyectar, sumarMeses, type Estado, type ItemMes, type MesProyectado } from "@/lib/compromisos";
 import { formatoCLP, formatoCorto, hoyISO, type Configuracion, type Movimiento } from "@/lib/tipos";
 import { saldoAl } from "./comunes";
+import ResumenHoy from "./ResumenHoy";
+import VentanaPago, { type PagoPendiente } from "./VentanaPago";
 
 const MESES_ATRAS = 2;
 const MESES_ADELANTE = 13;
@@ -20,12 +21,15 @@ export default function Proyeccion({
   config,
   movs,
   onMovs,
+  onConfig,
 }: {
   config: Configuracion;
   movs: Movimiento[];
   onMovs: (m: Movimiento[]) => void;
+  onConfig: (c: Configuracion) => void;
 }) {
   const hoy = hoyISO();
+  const [pago, setPago] = useState<PagoPendiente | null>(null);
   const mesHoy = mesDe(hoy);
   const desde = sumarMeses(mesHoy, -MESES_ATRAS);
   const [sel, setSel] = useState(mesHoy);
@@ -39,38 +43,12 @@ export default function Proyeccion({
   );
   const actual = meses.find((m) => m.mes === sel) ?? meses[MESES_ATRAS];
 
-  /** Registra el pago/cobro de un compromiso con su monto esperado */
-  const marcarPagado = (item: ItemMes, mesPresupuesto: string) => {
-    const c = item.compromiso;
-    const mes = mesRealDe(c, mesPresupuesto);
-    const [a, m] = mes.split("-").map(Number);
-    const ultimo = new Date(a, m, 0).getDate();
-    // Fecha variable: hoy si es el mes actual; si es un mes pasado, su último día
-    const dia = c.diaVariable ? ultimo : Math.min(c.diaDelMes, ultimo);
-    let fecha = `${mes}-${String(dia).padStart(2, "0")}`;
-    if (fecha > hoy) fecha = hoy;
-    const descripcion = c.cuotas && item.cuota ? `${c.nombre} (cuota ${item.cuota}/${c.cuotas.total})` : c.nombre;
-    if (!confirm(`¿Registrar ${c.tipo === "ingreso" ? "ingreso" : "pago"} de ${descripcion} por ${formatoCLP(c.monto)} el ${fecha}?`)) return;
-    onMovs([
-      {
-        id: nuevoId(),
-        fecha,
-        tipo: c.tipo,
-        monto: c.monto,
-        cuentaId: c.cuentaId,
-        categoria: c.categoria,
-        descripcion,
-        compromisoId: c.id,
-        textoOriginal: "(marcado en Proyección)",
-        creadoEn: new Date().toISOString(),
-      },
-      ...movs,
-    ]);
-  };
+  /** Abre la ventana para registrar el pago/cobro con el monto real */
+  const marcarPagado = (item: ItemMes, mesPresupuesto: string) => setPago({ item, mes: mesPresupuesto });
 
   return (
     <section className="space-y-4">
-      <TotalBancos config={config} movs={movs} hoy={hoy} total={saldoTotal(hoy)} />
+      <ResumenHoy config={config} movs={movs} onMovs={onMovs} onConfig={onConfig} />
 
       {/* Selector de mes */}
       <div className="-mx-4 flex gap-2 overflow-x-auto px-4 pb-1">
@@ -149,41 +127,11 @@ export default function Proyeccion({
       </div>
 
       {verTabla && <TablaCompleta meses={meses} config={config} mesHoy={mesHoy} />}
-    </section>
-  );
-}
 
-/** Total en bancos; al tocarlo se despliega el saldo de cada banco */
-function TotalBancos({ config, movs, hoy, total }: { config: Configuracion; movs: Movimiento[]; hoy: string; total: number }) {
-  const [abierto, setAbierto] = useState(false);
-  const bancos = config.cuentas
-    .map((c) => ({ ...c, saldo: saldoAl(c, movs, hoy) }))
-    .filter((c) => !c.archivada || c.saldo !== 0)
-    .sort((a, b) => b.saldo - a.saldo);
-
-  return (
-    <button
-      onClick={() => setAbierto(!abierto)}
-      aria-expanded={abierto}
-      className="block w-full rounded-2xl bg-slate-800 p-4 text-center"
-    >
-      <p className="text-xs text-slate-400">Hoy tienes en tus bancos</p>
-      <p className="text-2xl font-semibold">{formatoCLP(total)}</p>
-      <p className="mt-1 text-[11px] text-slate-500">{abierto ? "▲ ocultar detalle" : "▼ toca para ver cada banco"}</p>
-      {abierto && (
-        <ul className="mt-3 divide-y divide-slate-700 border-t border-slate-700 text-left text-sm">
-          {bancos.map((c) => (
-            <li key={c.id} className="flex justify-between py-2">
-              <span>
-                {c.nombre}
-                {c.esCuentaSueldo && <span className="ml-1 text-xs text-slate-500">(sueldo)</span>}
-              </span>
-              <span className={c.saldo < 0 ? "text-rose-300" : ""}>{formatoCLP(c.saldo)}</span>
-            </li>
-          ))}
-        </ul>
+      {pago && (
+        <VentanaPago pago={pago} config={config} movs={movs} hoy={hoy} onMovs={onMovs} onConfig={onConfig} onCerrar={() => setPago(null)} />
       )}
-    </button>
+    </section>
   );
 }
 
