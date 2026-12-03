@@ -62,10 +62,21 @@ const PALABRAS_MOVER = [
   "pasé", "pasar", "paso", "moví", "mover",
 ];
 
-/** Plata que te llega de otra persona: es un ingreso aunque diga "transferencia" ("me hicieron una transferencia al bci") */
+/**
+ * Plata que te llega de otra persona o empresa: es un ingreso aunque diga "transferencia" o "pagó"
+ * ("me hicieron una transferencia al bci", "farmaciadramily me pagó 208.250 al banco de chile").
+ * Va en singular y en plural: "me pagó" (uno) y "me pagaron" (varios o sin decir quién).
+ */
 const PALABRAS_RECIBIR = [
-  "me transfirieron", "me depositaron", "me pagaron", "me devolvieron", "me hicieron", "me llegó", "me pasaron", "recibí",
+  "me pagó", "me pagaron", "me transfirió", "me transfirieron", "me depositó", "me depositaron",
+  "me abonó", "me abonaron", "me devolvió", "me devolvieron", "me reembolsó", "me reembolsaron",
+  "me mandó", "me mandaron", "me envió", "me enviaron", "me giró", "me giraron",
+  "me prestó", "me prestaron", "me pasó", "me pasaron", "me llegó", "me llegaron", "me entró", "me entraron",
+  "me hizo una transferencia", "me hizo un depósito", "me hicieron", "recibí",
 ];
+
+/** ¿La frase dice que te llegó plata? "se me pasó pagar…" no cuenta (es un olvido, no plata que llega). */
+const recibePlata = (t: string) => coincidencia(t.replace(/(^|[^a-z0-9])se me(?=[^a-z0-9]|$)/g, "$1se"), PALABRAS_RECIBIR) > 0;
 
 // Lo que va antes del nombre de un banco: "… al bci" (destino) o "… de la scotia" (origen)
 const ANTES_DESTINO = /(?:^|\s)(?:a|al|hacia|para)\s+(?:la\s+|el\s+|mi\s+)?(?:cuenta\s+(?:del?\s+|de\s+la\s+)?)?$/;
@@ -76,7 +87,7 @@ const ANTES_ORIGEN = /(?:^|\s)(?:de|del|desde)\s+(?:la\s+|el\s+|mi\s+)?(?:cuenta
  * Si se nombra un solo banco como origen ("transferí 20 mil de banco de chile a Daniela"), es un gasto a otra persona.
  */
 function detectarTraspaso(t: string, config: Configuracion): { origen: Cuenta | null; destino: Cuenta | null } | null {
-  if (!coincidencia(t, PALABRAS_MOVER) || coincidencia(t, PALABRAS_RECIBIR)) return null;
+  if (!coincidencia(t, PALABRAS_MOVER) || recibePlata(t)) return null;
   const nombradas = config.cuentas
     .map((c) => ({ c, en: buscar(t, [c.nombre, ...c.alias]) }))
     .filter((x) => x.en.largo > 0)
@@ -185,8 +196,8 @@ export function interpretarConReglas(texto: string, config: Configuracion, hoy: 
   }
 
   // 3. ¿Entró o salió plata? Un compromiso define su tipo; si no, mandan las palabras (gana gasto).
-  // "me transfirieron / me depositaron / me hicieron una transferencia…" siempre es plata que llega
-  const recibido = coincidencia(t, PALABRAS_RECIBIR) > 0;
+  // "me pagó / me transfirieron / me hicieron una transferencia…" siempre es plata que llega
+  const recibido = recibePlata(t);
   const esGasto = !recibido && coincidencia(t, config.palabrasGasto) > 0;
   const esIngreso = recibido || (!esGasto && coincidencia(t, config.palabrasIngreso) > 0);
   const tipo = compromiso?.tipo ?? (esIngreso ? "ingreso" : "gasto");
