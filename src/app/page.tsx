@@ -43,7 +43,7 @@ export default function Inicio() {
   if (!listo) return null;
 
   return (
-    <main className="mx-auto flex min-h-dvh max-w-md flex-col px-4 pt-[max(1rem,env(safe-area-inset-top))]">
+    <main className="mx-auto flex min-h-dvh w-full max-w-md flex-col px-4 pt-[max(1rem,env(safe-area-inset-top))] md:max-w-2xl md:px-6 lg:max-w-6xl">
       <header className="mb-4">
         <h1 className="text-xl font-semibold">Mi Presupuesto</h1>
       </header>
@@ -69,7 +69,7 @@ export default function Inicio() {
       </div>
 
       <nav className="fixed inset-x-0 bottom-0 border-t border-slate-800 bg-slate-900/95 pb-[env(safe-area-inset-bottom)] backdrop-blur">
-        <div className="mx-auto grid max-w-md grid-cols-4">
+        <div className="mx-auto grid max-w-md grid-cols-4 md:max-w-2xl lg:max-w-6xl">
           {PESTANAS.map(([id, icono, nombre]) => (
             <button
               key={id}

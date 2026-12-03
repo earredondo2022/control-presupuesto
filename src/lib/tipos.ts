@@ -30,8 +30,10 @@ export interface Compromiso {
   nombre: string; // "Hipotecario 1505"
   alias: string[]; // cómo lo nombras al hablar: "hipotecario 1505", "dividendo"…
   tipo: TipoMovimiento; // gasto (resta) o ingreso (suma)
-  /** Monto esperado. Si ya hay pagos registrados, la proyección usa el último pagado. */
+  /** Monto esperado (el habitual de cada mes). */
   monto: number;
+  /** Monto distinto solo para ciertos meses (p. ej., el dividendo en UF de este mes): { "2026-12": 527130 } */
+  montosPorMes?: Record<Mes, number>;
   diaDelMes: number; // 1-31
   /** La fecha cambia cada mes: no se marca "sin registrar" hasta que termine el mes. */
   diaVariable?: boolean;
@@ -321,13 +323,8 @@ export function normalizarMovimiento(m: Movimiento & { gastoFijoId?: string | nu
 /** La misma configuración, pero solo con las cuentas vigentes (para interpretar y para los selectores). */
 export const configActiva = (c: Configuracion): Configuracion => ({ ...c, cuentas: c.cuentas.filter((x) => !x.archivada) });
 
-/** Monto corto para el calendario: 1,8M · 45k · 900 */
-export const formatoCorto = (n: number) =>
-  n >= 1_000_000
-    ? `${(n / 1_000_000).toLocaleString("es-CL", { maximumFractionDigits: 1 })}M`
-    : n >= 1_000
-      ? `${Math.round(n / 1_000)}k`
-      : String(n);
+/** Monto completo sin el signo "$", para espacios chicos (calendario, tablas): 1.890.264 */
+export const formatoNumero = (n: number) => n.toLocaleString("es-CL");
 
 export const formatoCLP = (n: number) =>
   new Intl.NumberFormat("es-CL", { style: "currency", currency: "CLP", maximumFractionDigits: 0 }).format(n);

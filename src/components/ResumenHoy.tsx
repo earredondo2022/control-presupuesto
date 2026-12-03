@@ -4,6 +4,7 @@ import { useState } from "react";
 import { describirDia, mesDe, nombreMes, resumenMes } from "@/lib/compromisos";
 import { formatoCLP, hoyISO, type Configuracion, type Movimiento } from "@/lib/tipos";
 import { saldoAl } from "./comunes";
+import MontoDelMes from "./MontoDelMes";
 import VentanaPago, { type PagoPendiente } from "./VentanaPago";
 
 /**
@@ -47,7 +48,7 @@ export default function ResumenHoy({
             const c = i.compromiso;
             const cuenta = config.cuentas.find((x) => x.id === c.cuentaId)?.nombre;
             return (
-              <li key={c.id} className="flex items-center gap-2 py-2">
+              <li key={c.id} className="flex flex-wrap items-center gap-2 py-2">
                 <div className="min-w-0 flex-1">
                   <p className="truncate text-sm">{c.nombre}</p>
                   <p className={`text-[11px] ${i.estado === "atrasado" ? "text-rose-300" : "text-slate-400"}`}>
@@ -57,7 +58,7 @@ export default function ResumenHoy({
                     {i.estado === "atrasado" && " · vencido"}
                   </p>
                 </div>
-                <span className={`text-sm ${c.tipo === "ingreso" ? "text-emerald-400" : "text-rose-300"}`}>{formatoCLP(i.monto)}</span>
+                <MontoDelMes item={i} mes={mesHoy} config={config} onConfig={onConfig} />
                 <button
                   onClick={() => setPago({ item: i, mes: mesHoy })}
                   className="rounded-full bg-emerald-700 px-3 py-1 text-xs"

@@ -1,9 +1,11 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { Fragment, useEffect, useMemo, useRef, useState } from "react";
 import { describirDia, mesDe, nombreMes, proyectar, sumarMeses, type Estado, type ItemMes, type MesProyectado } from "@/lib/compromisos";
-import { formatoCLP, formatoCorto, hoyISO, type Configuracion, type Movimiento } from "@/lib/tipos";
-import { saldoAl } from "./comunes";
+import { formatoCLP, formatoNumero, hoyISO, type Configuracion, type Movimiento } from "@/lib/tipos";
+import { ListaMovimientos, saldoAl } from "./comunes";
+import DetalleRegistro from "./DetalleMovimiento";
+import MontoDelMes from "./MontoDelMes";
 import ResumenHoy from "./ResumenHoy";
 import VentanaPago, { type PagoPendiente } from "./VentanaPago";
 
@@ -47,11 +49,12 @@ export default function Proyeccion({
   const marcarPagado = (item: ItemMes, mesPresupuesto: string) => setPago({ item, mes: mesPresupuesto });
 
   return (
-    <section className="space-y-4">
+    <section className="space-y-4 lg:grid lg:grid-cols-2 lg:items-start lg:gap-6 lg:space-y-0">
+      <div className="min-w-0 space-y-4">
       <ResumenHoy config={config} movs={movs} onMovs={onMovs} onConfig={onConfig} />
 
       {/* Selector de mes */}
-      <div className="-mx-4 flex gap-2 overflow-x-auto px-4 pb-1">
+      <div className="-mx-4 flex gap-2 overflow-x-auto px-4 pb-1 md:-mx-0 md:px-0">
         {meses.map((m) => (
           <button
             key={m.mes}
@@ -62,9 +65,9 @@ export default function Proyeccion({
           >
             <span className="block first-letter:uppercase">{nombreMes(m.mes, false).slice(0, 3)}</span>
             <span className="block text-[10px] text-slate-300">{m.mes.slice(0, 4)}</span>
-            <span className={`block text-[10px] ${m.neto >= 0 ? "text-emerald-300" : "text-rose-300"}`}>
+            <span className={`block text-[10px] tabular-nums ${m.neto >= 0 ? "text-emerald-300" : "text-rose-300"}`}>
               {m.neto >= 0 ? "+" : "−"}
-              {formatoCorto(Math.abs(m.neto))}
+              {formatoNumero(Math.abs(m.neto))}
             </span>
           </button>
         ))}
@@ -77,8 +80,12 @@ export default function Proyeccion({
         config={config}
         onMarcar={marcarPagado}
         onBorrar={(id) => onMovs(movs.filter((m) => m.id !== id))}
+        onConfig={onConfig}
+        onCambiarMov={(m) => onMovs(movs.map((x) => (x.id === m.id ? m : x)))}
       />
 
+      </div>
+      <div className="min-w-0 space-y-4">
       {/* Resumen de todos los meses */}
       <div className="rounded-2xl bg-slate-800/60 p-3">
         <div className="mb-2 flex items-center justify-between">
@@ -87,14 +94,23 @@ export default function Proyeccion({
             {verTabla ? "Ocultar tabla completa" : "Ver tabla completa"}
           </button>
         </div>
-        <table className="w-full text-right text-xs">
+        <table className="w-full table-fixed text-right text-xs tabular-nums">
+          <colgroup>
+            <col className="w-[22%]" />
+            <col />
+            <col />
+          </colgroup>
           <thead className="text-slate-400">
             <tr>
               <th className="text-left font-normal">Mes</th>
-              <th className="font-normal">Ingresos</th>
-              <th className="font-normal">Gastos</th>
-              <th className="font-normal">Neto</th>
-              <th className="font-normal">Saldo cierre</th>
+              <th className="font-normal">
+                <span className="text-emerald-400">Ingresos</span>
+                <span className="block text-rose-300">Gastos</span>
+              </th>
+              <th className="font-normal">
+                Sobrante
+                <span className="block">Saldo cierre</span>
+              </th>
             </tr>
           </thead>
           <tbody>
@@ -102,20 +118,24 @@ export default function Proyeccion({
               <tr
                 key={m.mes}
                 onClick={() => setSel(m.mes)}
-                className={`cursor-pointer border-t border-slate-800 ${m.mes === actual.mes ? "bg-slate-800" : ""} ${m.mes < mesHoy ? "text-slate-400" : ""}`}
+                className={`cursor-pointer border-t border-slate-800 ${m.mes === actual.mes ? "bg-slate-800" : ""} ${m.mes < mesHoy ? "opacity-70" : ""}`}
               >
                 <td className="py-1.5 text-left first-letter:uppercase">
                   {nombreMes(m.mes, false).slice(0, 3)} {m.mes.slice(2, 4)}
                 </td>
-                <td className="text-emerald-400">{formatoCorto(m.totalIngresos)}</td>
-                <td className="text-rose-300">{formatoCorto(m.totalGastos)}</td>
-                <td className={m.neto >= 0 ? "text-emerald-400" : "text-rose-300"}>
-                  {m.neto < 0 && "−"}
-                  {formatoCorto(Math.abs(m.neto))}
+                <td className="py-1.5">
+                  <span className="block text-emerald-400">{formatoNumero(m.totalIngresos)}</span>
+                  <span className="block text-rose-300">{formatoNumero(m.totalGastos)}</span>
                 </td>
-                <td className={m.saldoCierre >= 0 ? "" : "text-rose-300"}>
-                  {m.saldoCierre < 0 && "−"}
-                  {formatoCorto(Math.abs(m.saldoCierre))}
+                <td className="py-1.5">
+                  <span className={`block ${m.neto >= 0 ? "text-emerald-400" : "text-rose-300"}`}>
+                    {m.neto < 0 && "−"}
+                    {formatoNumero(Math.abs(m.neto))}
+                  </span>
+                  <span className={`block ${m.saldoCierre >= 0 ? "text-cyan-300" : "text-rose-300"}`}>
+                    {m.saldoCierre < 0 && "−"}
+                    {formatoNumero(Math.abs(m.saldoCierre))}
+                  </span>
                 </td>
               </tr>
             ))}
@@ -128,6 +148,7 @@ export default function Proyeccion({
 
       {verTabla && <TablaCompleta key={actual.mes} meses={meses} config={config} mesHoy={mesHoy} mesInicial={actual.mes} />}
 
+      </div>
       {pago && (
         <VentanaPago pago={pago} config={config} movs={movs} hoy={hoy} onMovs={onMovs} onConfig={onConfig} onCerrar={() => setPago(null)} />
       )}
@@ -142,6 +163,8 @@ function TarjetaMes({
   config,
   onMarcar,
   onBorrar,
+  onConfig,
+  onCambiarMov,
 }: {
   mes: MesProyectado;
   esPasado: boolean;
@@ -149,31 +172,55 @@ function TarjetaMes({
   config: Configuracion;
   onMarcar: (i: ItemMes, mes: string) => void;
   onBorrar: (id: string) => void;
+  onConfig: (c: Configuracion) => void;
+  onCambiarMov: (m: Movimiento) => void;
 }) {
   const ingresos = mes.items.filter((i) => i.compromiso.tipo === "ingreso");
   const pagos = mes.items.filter((i) => i.compromiso.tipo === "gasto");
 
-  const Fila = ({ i }: { i: ItemMes }) => {
+  // Compromiso desplegado (al tocar uno pagado se muestra el detalle de su pago debajo)
+  const [abiertoId, setAbiertoId] = useState<string | null>(null);
+
+  const fila = (i: ItemMes) => {
     const c = i.compromiso;
     const cuenta = config.cuentas.find((x) => x.id === c.cuentaId)?.nombre;
+    const pagado = i.estado === "pagado" && i.pagos.length > 0;
+    const abierto = pagado && abiertoId === c.id;
     return (
-      <li className="flex items-center gap-2 py-2">
-        <div className="min-w-0 flex-1">
-          <p className="truncate text-sm">{c.nombre}</p>
-          <p className="text-[11px] text-slate-400">
-            {describirDia(c)}
-            {cuenta && ` · ${cuenta}`}
-            {c.cuotas && i.cuota !== null && ` · cuota ${i.cuota}/${c.cuotas.total}`}
-          </p>
+      <li key={c.id} className={`py-2 ${abierto ? "-mx-2 rounded-lg bg-slate-700/40 px-2" : ""}`}>
+        <div
+          className={`flex flex-wrap items-center gap-2 ${pagado ? "cursor-pointer" : ""}`}
+          onClick={pagado ? () => setAbiertoId(abierto ? null : c.id) : undefined}
+          aria-expanded={pagado ? abierto : undefined}
+        >
+          <div className="min-w-0 flex-1">
+            <p className="truncate text-sm">{c.nombre}</p>
+            <p className="text-[11px] text-slate-400">
+              {describirDia(c)}
+              {cuenta && ` · ${cuenta}`}
+              {c.cuotas && i.cuota !== null && ` · cuota ${i.cuota}/${c.cuotas.total}`}
+            </p>
+          </div>
+          {esActual && i.estado !== "pagado" ? (
+            <MontoDelMes item={i} mes={mes.mes} config={config} onConfig={onConfig} />
+          ) : (
+            <span className={`text-sm ${c.tipo === "ingreso" ? "text-emerald-400" : "text-rose-300"}`}>{formatoCLP(i.monto)}</span>
+          )}
+          {i.estado !== "pagado" && (esActual || esPasado) ? (
+            <button onClick={() => onMarcar(i, mes.mes)} className={`rounded-full px-2 py-1 text-[10px] ${ESTILO[i.estado].clase}`}>
+              {ESTILO[i.estado].texto} ✎
+            </button>
+          ) : (
+            <span className={`rounded-full px-2 py-1 text-[10px] ${ESTILO[i.estado].clase}`}>
+              {ESTILO[i.estado].texto}
+              {pagado && (abierto ? " ▲" : " ▼")}
+            </span>
+          )}
         </div>
-        <span className={`text-sm ${c.tipo === "ingreso" ? "text-emerald-400" : "text-rose-300"}`}>{formatoCLP(i.monto)}</span>
-        {i.estado !== "pagado" && (esActual || esPasado) ? (
-          <button onClick={() => onMarcar(i, mes.mes)} className={`rounded-full px-2 py-1 text-[10px] ${ESTILO[i.estado].clase}`}>
-            {ESTILO[i.estado].texto} ✎
-          </button>
-        ) : (
-          <span className={`rounded-full px-2 py-1 text-[10px] ${ESTILO[i.estado].clase}`}>{ESTILO[i.estado].texto}</span>
-        )}
+        {abierto &&
+          i.pagos.map((pago) => (
+            <DetalleRegistro key={pago.id} m={pago} config={config} onBorrar={onBorrar} onCambiar={onCambiarMov} />
+          ))}
       </li>
     );
   };
@@ -209,9 +256,7 @@ function TarjetaMes({
         <div>
           <p className="text-xs text-slate-400">Ingresos</p>
           <ul className="divide-y divide-slate-700">
-            {ingresos.map((i) => (
-              <Fila key={i.compromiso.id} i={i} />
-            ))}
+            {ingresos.map(fila)}
           </ul>
         </div>
       )}
@@ -219,17 +264,15 @@ function TarjetaMes({
         <div>
           <p className="text-xs text-slate-400">Pagos</p>
           <ul className="divide-y divide-slate-700">
-            {pagos.map((i) => (
-              <Fila key={i.compromiso.id} i={i} />
-            ))}
+            {pagos.map(fila)}
           </ul>
         </div>
       )}
       {mes.ingresosVariables.length > 0 && (
-        <GrupoVariables titulo="Ingresos variables" movs={mes.ingresosVariables} config={config} onBorrar={onBorrar} />
+        <GrupoVariables titulo="Ingresos variables" movs={mes.ingresosVariables} config={config} onBorrar={onBorrar} onCambiar={onCambiarMov} />
       )}
       {mes.gastosVariables.length > 0 && (
-        <GrupoVariables titulo="Gastos variables" movs={mes.gastosVariables} config={config} onBorrar={onBorrar} />
+        <GrupoVariables titulo="Gastos variables" movs={mes.gastosVariables} config={config} onBorrar={onBorrar} onCambiar={onCambiarMov} />
       )}
       {!mes.items.length && <p className="text-sm text-slate-400">Sin compromisos este mes. Agrégalos en Ajustes.</p>}
     </div>
@@ -242,11 +285,13 @@ function GrupoVariables({
   movs,
   config,
   onBorrar,
+  onCambiar,
 }: {
   titulo: string;
   movs: Movimiento[];
   config: Configuracion;
   onBorrar: (id: string) => void;
+  onCambiar: (m: Movimiento) => void;
 }) {
   const [abierto, setAbierto] = useState(false);
   const esIngreso = movs[0]?.tipo === "ingreso";
@@ -275,40 +320,23 @@ function GrupoVariables({
             <div className="flex flex-wrap gap-1">
               {porCategoria.map(([cat, monto]) => (
                 <span key={cat} className="rounded-full bg-slate-900 px-2 py-0.5 text-[11px] text-slate-300">
-                  {cat} {formatoCorto(monto)}
+                  {cat} {formatoNumero(monto)}
                 </span>
               ))}
             </div>
           )}
-          <ul className="divide-y divide-slate-700/60 rounded-xl bg-slate-900/60">
-            {movs.map((m) => (
-              <li key={m.id} className="flex items-center gap-2 px-3 py-2">
-                <div className="min-w-0 flex-1">
-                  <p className="truncate text-sm">{m.descripcion}</p>
-                  <p className="text-[11px] text-slate-400">
-                    {m.fecha.slice(8, 10)}/{m.fecha.slice(5, 7)} · {m.categoria} ·{" "}
-                    {config.cuentas.find((c) => c.id === m.cuentaId)?.nombre ?? "Sin cuenta"}
-                  </p>
-                </div>
-                <span className={`text-sm ${color}`}>{formatoCLP(m.monto)}</span>
-                <button
-                  onClick={() => confirm(`¿Borrar "${m.descripcion}" por ${formatoCLP(m.monto)}?`) && onBorrar(m.id)}
-                  className="px-1 text-slate-500"
-                  aria-label="Borrar registro"
-                >
-                  ✕
-                </button>
-              </li>
-            ))}
-          </ul>
+          <ListaMovimientos config={config} movs={movs} onBorrar={onBorrar} onCambiar={onCambiar} />
         </div>
       )}
     </div>
   );
 }
 
-/** Cuántos meses se ven a la vez en la tabla, para que los montos quepan completos en el teléfono */
-const MESES_VISIBLES = 3;
+/**
+ * Cuántos meses caben en la tabla con los montos completos, según su ancho:
+ * 3 en el teléfono, más en tablet o computador (hasta 12).
+ */
+const mesesQueCaben = (ancho: number) => Math.max(3, Math.min(12, Math.floor((ancho - 120) / 85)));
 
 /** Tabla compromisos × meses, como la planilla: 3 meses a la vez, con montos completos */
 function TablaCompleta({
@@ -322,9 +350,20 @@ function TablaCompleta({
   mesHoy: string;
   mesInicial: string;
 }) {
-  const maxInicio = Math.max(0, meses.length - MESES_VISIBLES);
-  const [inicio, setInicio] = useState(() => Math.min(maxInicio, Math.max(0, meses.findIndex((m) => m.mes === mesInicial))));
-  const visibles = meses.slice(inicio, inicio + MESES_VISIBLES);
+  // Ancho real de la tabla, para decidir cuántos meses mostrar
+  const contenedor = useRef<HTMLDivElement | null>(null);
+  const [ancho, setAncho] = useState(340);
+  useEffect(() => {
+    if (!contenedor.current) return;
+    const ro = new ResizeObserver(([e]) => setAncho(e.contentRect.width));
+    ro.observe(contenedor.current);
+    return () => ro.disconnect();
+  }, []);
+  const cantidad = mesesQueCaben(ancho);
+  const maxInicio = Math.max(0, meses.length - cantidad);
+  const [inicioElegido, setInicio] = useState(() => Math.max(0, meses.findIndex((m) => m.mes === mesInicial)));
+  const inicio = Math.min(inicioElegido, maxInicio);
+  const visibles = meses.slice(inicio, inicio + cantidad);
   const monto = (n: number) => n.toLocaleString("es-CL");
   const celda = (mes: MesProyectado, id: string) => mes.items.find((i) => i.compromiso.id === id);
   // Solo los compromisos que tienen algo en los meses que se ven
@@ -338,8 +377,10 @@ function TablaCompleta({
     proyectado: "text-rose-300/80",
   };
   const [abiertos, setAbiertos] = useState<Record<string, boolean>>({});
+  // Celda pagada desplegada: se muestra el detalle de ese pago debajo de su fila
+  const [celdaAbierta, setCeldaAbierta] = useState<{ id: string; mes: string } | null>(null);
   const titulo = (mes: string) => `${nombreMes(mes, false).slice(0, 3)} ${mes.slice(2, 4)}`;
-  const celdaNombre = "sticky left-0 truncate bg-slate-900 py-1.5 pr-2 text-left";
+  const celdaNombre = "sticky left-0 break-words bg-slate-900 py-1.5 pr-2 text-left leading-tight";
   const celdaMonto = "px-1 py-1.5 tabular-nums";
 
   /** Fila agrupada de variables + (si está abierta) una sub-fila por categoría */
@@ -397,11 +438,11 @@ function TablaCompleta({
   );
 
   return (
-    <div className="rounded-2xl bg-slate-900/60 p-2">
+    <div ref={contenedor} className="rounded-2xl bg-slate-900/60 p-2">
       {/* Navegación entre meses */}
       <div className="mb-2 flex items-center justify-between">
         <button
-          onClick={() => setInicio((i) => Math.max(0, i - 1))}
+          onClick={() => setInicio((i) => Math.max(0, Math.min(i, maxInicio) - 1))}
           disabled={inicio === 0}
           className="rounded-lg bg-slate-800 px-4 py-2 text-lg disabled:opacity-30"
           aria-label="Meses anteriores"
@@ -412,7 +453,7 @@ function TablaCompleta({
           {titulo(visibles[0].mes)} – {titulo(visibles[visibles.length - 1].mes)}
         </span>
         <button
-          onClick={() => setInicio((i) => Math.min(maxInicio, i + 1))}
+          onClick={() => setInicio((i) => Math.min(maxInicio, Math.min(i, maxInicio) + 1))}
           disabled={inicio >= maxInicio}
           className="rounded-lg bg-slate-800 px-4 py-2 text-lg disabled:opacity-30"
           aria-label="Meses siguientes"
@@ -440,19 +481,40 @@ function TablaCompleta({
             </tr>
           </thead>
           <tbody>
-            {filas.map((c) => (
-              <tr key={c.id} className="border-t border-slate-800">
-                <td className={celdaNombre}>{c.nombre}</td>
-                {visibles.map((m) => {
-                  const i = celda(m, c.id);
-                  return (
-                    <td key={m.mes} className={`${celdaMonto} ${i ? color[i.estado] : ""}`}>
-                      {i ? monto(i.monto) : ""}
-                    </td>
-                  );
-                })}
-              </tr>
-            ))}
+            {filas.map((c) => {
+              const abierta = celdaAbierta?.id === c.id ? visibles.find((m) => m.mes === celdaAbierta.mes) : undefined;
+              const pagosAbiertos = abierta ? (celda(abierta, c.id)?.pagos ?? []) : [];
+              return (
+                <Fragment key={c.id}>
+                  <tr className="border-t border-slate-800">
+                    <td className={celdaNombre}>{c.nombre}</td>
+                    {visibles.map((m) => {
+                      const i = celda(m, c.id);
+                      const tocable = i?.estado === "pagado" && i.pagos.length > 0;
+                      const esta = abierta?.mes === m.mes;
+                      return (
+                        <td
+                          key={m.mes}
+                          onClick={tocable ? () => setCeldaAbierta(esta ? null : { id: c.id, mes: m.mes }) : undefined}
+                          className={`${celdaMonto} ${i ? color[i.estado] : ""} ${tocable ? "cursor-pointer" : ""} ${esta ? "ring-1 ring-inset ring-emerald-300" : ""}`}
+                        >
+                          {i ? monto(i.monto) : ""}
+                        </td>
+                      );
+                    })}
+                  </tr>
+                  {pagosAbiertos.length > 0 && (
+                    <tr>
+                      <td colSpan={visibles.length + 1} className="pb-2 text-left">
+                        {pagosAbiertos.map((pago) => (
+                          <DetalleRegistro key={pago.id} m={pago} config={config} />
+                        ))}
+                      </td>
+                    </tr>
+                  )}
+                </Fragment>
+              );
+            })}
             <FilasVariables tipo="gasto" nombre="Gastos variables" />
             <FilasVariables tipo="ingreso" nombre="Ingresos variables" />
             <tr className="border-t border-slate-600">
@@ -465,7 +527,9 @@ function TablaCompleta({
           </tbody>
         </table>
       </div>
-      <p className="mt-2 text-[11px] text-slate-500">Verde: pagado · rojo claro: proyectado · rojo: sin registrar. Usa ‹ › para ver otros meses.</p>
+      <p className="mt-2 text-[11px] text-slate-500">
+        Verde: pagado (tócalo para ver el detalle) · rojo claro: proyectado · rojo: sin registrar. Usa ‹ › para ver otros meses.
+      </p>
     </div>
   );
 }

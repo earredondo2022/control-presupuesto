@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { formatoCLP, type Configuracion, type Cuenta, type Movimiento } from "@/lib/tipos";
+import DetalleRegistro from "./DetalleMovimiento";
 
 export const campo = "w-full rounded-lg bg-slate-900 p-2 text-base";
 
@@ -25,38 +26,45 @@ export function ListaMovimientos({
   config,
   movs,
   onBorrar,
+  onCambiar,
 }: {
   config: Configuracion;
   movs: Movimiento[];
   onBorrar?: (id: string) => void;
+  onCambiar?: (m: Movimiento) => void;
 }) {
+  // Registro desplegado (al tocarlo se muestra su detalle debajo; al tocarlo de nuevo se cierra)
+  const [abiertoId, setAbiertoId] = useState<string | null>(null);
+
   return (
     <ul className="divide-y divide-slate-800 rounded-2xl bg-slate-800/60">
-      {movs.map((m) => (
-        <li key={m.id} className="flex items-center gap-3 p-3">
-          <div className="min-w-0 flex-1">
-            <p className="truncate">{m.descripcion}</p>
-            <p className="text-xs text-slate-400">
-              {m.tipo === "traspaso"
-                ? `${m.fecha} · ${nombreCuenta(config, m.cuentaId)} → ${nombreCuenta(config, m.cuentaDestinoId)}`
-                : `${m.fecha} · ${m.categoria} · ${nombreCuenta(config, m.cuentaId)}`}
-            </p>
-          </div>
-          <span className={m.tipo === "ingreso" ? "text-emerald-400" : m.tipo === "traspaso" ? "text-sky-300" : "text-rose-300"}>
-            {m.tipo === "ingreso" ? "+" : m.tipo === "traspaso" ? "↔ " : "−"}
-            {formatoCLP(m.monto)}
-          </span>
-          {onBorrar && (
+      {movs.map((m) => {
+        const abierto = abiertoId === m.id;
+        return (
+          <li key={m.id} className={`p-3 ${abierto ? "bg-slate-800" : ""}`}>
             <button
-              onClick={() => confirm("¿Borrar este movimiento?") && onBorrar(m.id)}
-              className="px-1 text-slate-500"
-              aria-label="Borrar movimiento"
+              onClick={() => setAbiertoId(abierto ? null : m.id)}
+              aria-expanded={abierto}
+              className="flex w-full items-center gap-3 text-left"
             >
-              ✕
+              <div className="min-w-0 flex-1">
+                <p className="truncate">{m.descripcion}</p>
+                <p className="text-xs text-slate-400">
+                  {m.tipo === "traspaso"
+                    ? `${m.fecha} · ${nombreCuenta(config, m.cuentaId)} → ${nombreCuenta(config, m.cuentaDestinoId)}`
+                    : `${m.fecha} · ${m.categoria} · ${nombreCuenta(config, m.cuentaId)}`}
+                </p>
+              </div>
+              <span className={m.tipo === "ingreso" ? "text-emerald-400" : m.tipo === "traspaso" ? "text-sky-300" : "text-rose-300"}>
+                {m.tipo === "ingreso" ? "+" : m.tipo === "traspaso" ? "↔ " : "−"}
+                {formatoCLP(m.monto)}
+              </span>
+              <span className="text-xs text-slate-500">{abierto ? "▲" : "▼"}</span>
             </button>
-          )}
-        </li>
-      ))}
+            {abierto && <DetalleRegistro m={m} config={config} onBorrar={onBorrar} onCambiar={onCambiar} />}
+          </li>
+        );
+      })}
     </ul>
   );
 }

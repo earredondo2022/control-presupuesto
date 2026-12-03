@@ -1,8 +1,8 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { Fragment, useMemo, useState } from "react";
 import { fechaLarga } from "@/lib/fechas";
-import { configActiva, esCategoriaHijos, formatoCLP, formatoCorto, hoyISO, type Configuracion, type Movimiento } from "@/lib/tipos";
+import { configActiva, esCategoriaHijos, formatoCLP, formatoNumero, hoyISO, type Configuracion, type Movimiento } from "@/lib/tipos";
 import { ListaMovimientos, saldoAl } from "./comunes";
 
 const DIAS = ["L", "M", "M", "J", "V", "S", "D"];
@@ -67,7 +67,8 @@ export default function Calendario({
   const nombreMes =new Date(anio, mesNum - 1, 1).toLocaleDateString("es-CL", { month: "long", year: "numeric" });
 
   return (
-    <section className="space-y-4">
+    <section className="space-y-4 lg:grid lg:grid-cols-2 lg:items-start lg:gap-6 lg:space-y-0">
+      <div className="space-y-4">
       {/* Selector de mes */}
       <div className="flex items-center justify-between rounded-2xl bg-slate-800 p-2">
         <button onClick={() => cambiarMes(-1)} className="rounded-lg px-4 py-2 text-xl" aria-label="Mes anterior">
@@ -117,20 +118,35 @@ export default function Calendario({
                 } ${esHoy ? "ring-1 ring-emerald-400" : ""}`}
               >
                 <span className={`mb-0.5 ${fecha > hoy ? "text-slate-600" : ""}`}>{i + 1}</span>
-                {t?.ingresos ? <span className="text-[10px] text-emerald-400">+{formatoCorto(t.ingresos)}</span> : null}
-                {t?.gastos ? <span className="text-[10px] text-rose-300">−{formatoCorto(t.gastos)}</span> : null}
+                {t?.ingresos ? (
+                  <span className="max-w-full text-[9px] leading-tight tracking-tighter text-emerald-400 tabular-nums">
+                    <MontoDia signo="+" n={t.ingresos} />
+                  </span>
+                ) : null}
+                {t?.gastos ? (
+                  <span className="max-w-full text-[9px] leading-tight tracking-tighter text-rose-300 tabular-nums">
+                    <MontoDia signo="−" n={t.gastos} />
+                  </span>
+                ) : null}
               </button>
             );
           })}
         </div>
       </div>
 
+      </div>
+      <div className="space-y-4">
       {/* Detalle del día */}
       {diaSel && (
         <div>
           <h2 className="mb-2 text-sm text-slate-400 first-letter:uppercase">{fechaLarga(diaSel)}</h2>
           {movsDia.length ? (
-            <ListaMovimientos config={config} movs={movsDia} onBorrar={(id) => onCambiar(movs.filter((m) => m.id !== id))} />
+            <ListaMovimientos
+              config={config}
+              movs={movsDia}
+              onBorrar={(id) => onCambiar(movs.filter((m) => m.id !== id))}
+              onCambiar={(m) => onCambiar(movs.map((x) => (x.id === m.id ? m : x)))}
+            />
           ) : (
             <p className="rounded-2xl bg-slate-800/60 p-3 text-sm text-slate-400">Sin movimientos este día.</p>
           )}
@@ -184,7 +200,28 @@ export default function Calendario({
           ))}
         </div>
       )}
+      </div>
     </section>
+  );
+}
+
+/** Monto completo de un día: si la celda es angosta, baja de línea después de un punto (1.890. / 264) */
+function MontoDia({ signo, n }: { signo: string; n: number }) {
+  const partes = formatoNumero(n).split(".");
+  return (
+    <>
+      {signo}
+      {partes.map((p, i) => (
+        <Fragment key={i}>
+          {p}
+          {i < partes.length - 1 && (
+            <>
+              .<wbr />
+            </>
+          )}
+        </Fragment>
+      ))}
+    </>
   );
 }
 

@@ -76,6 +76,9 @@ export interface ResumenMes {
   porPagar: number;
 }
 
+/** Monto esperado de un compromiso en un mes: el ajustado para ese mes (UF) o el habitual */
+export const montoDelMes = (c: Compromiso, mes: Mes) => c.montosPorMes?.[mes] ?? c.monto;
+
 /** Mes en que realmente llega o se paga lo que cuenta para el presupuesto de `mes`. */
 export const mesRealDe = (c: Compromiso, mes: Mes): Mes => (c.cuentaMesSiguiente ? sumarMeses(mes, -1) : mes);
 
@@ -101,7 +104,7 @@ export function resumenMes(config: Configuracion, movs: Movimiento[], mes: Mes, 
             : !c.diaVariable && c.diaDelMes < diaHoy
               ? "atrasado"
               : "pendiente";
-      items.push({ compromiso: c, monto: c.monto, estado, cuota, pagos });
+      items.push({ compromiso: c, monto: montoDelMes(c, mes), estado, cuota, pagos });
     }
   }
   // Por día de pago; los de fecha variable al final

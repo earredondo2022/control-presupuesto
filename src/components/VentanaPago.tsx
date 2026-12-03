@@ -46,14 +46,14 @@ export default function VentanaPago({
   onCerrar: () => void;
 }) {
   const c = pago.item.compromiso;
-  const [monto, setMonto] = useState(c.monto);
+  const [monto, setMonto] = useState(pago.item.monto);
   const [fecha, setFecha] = useState(() => fechaSugerida(pago, hoy));
   const [cuentaId, setCuentaId] = useState(c.cuentaId ?? "");
   const [actualizarEsperado, setActualizarEsperado] = useState(true);
   const esIngreso = c.tipo === "ingreso";
   const descripcion = c.cuotas && pago.item.cuota ? `${c.nombre} (cuota ${pago.item.cuota}/${c.cuotas.total})` : c.nombre;
   const cuentas = config.cuentas.filter((x) => !x.archivada);
-  const diferencia = monto - c.monto;
+  const diferencia = monto - pago.item.monto;
 
   /** El compromiso ya no corre: termina el mes anterior a este, conservando sus pagos */
   const terminar = () => {
@@ -101,7 +101,7 @@ export default function VentanaPago({
         <div>
           <p className="text-xs text-slate-400">{esIngreso ? "Registrar ingreso" : "Registrar pago"}</p>
           <h2 className="font-semibold">{descripcion}</h2>
-          <p className="text-xs text-slate-400">Monto esperado: {formatoCLP(c.monto)}</p>
+          <p className="text-xs text-slate-400">Monto esperado: {formatoCLP(pago.item.monto)}</p>
         </div>
 
         <label className="block text-xs text-slate-400">

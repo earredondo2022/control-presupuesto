@@ -196,7 +196,8 @@ export default function Registrar({
   };
 
   return (
-    <section className="space-y-4">
+    <section className="space-y-4 lg:grid lg:grid-cols-2 lg:items-start lg:gap-6 lg:space-y-0">
+      <div className="space-y-4">
       <ResumenHoy config={config} movs={movs} onMovs={onGuardar} onConfig={onConfig} />
 
       <div className="rounded-2xl bg-slate-800 p-4">
@@ -260,10 +261,11 @@ export default function Registrar({
         />
       )}
 
+      </div>
       {movs.length > 0 && (
         <div>
           <h2 className="mb-2 text-sm text-slate-400">Últimos movimientos</h2>
-          <ListaMovimientos config={config} movs={movs.slice(0, 5)} />
+          <ListaMovimientos config={config} movs={movs.slice(0, 5)} onCambiar={(m) => onGuardar(movs.map((x) => (x.id === m.id ? m : x)))} />
         </div>
       )}
     </section>
