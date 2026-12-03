@@ -135,6 +135,13 @@ export interface Interpretacion {
   compromiso: string | null; // nombre del compromiso
   pregunta: string | null; // qué falta aclarar, si algo
   fechaDicha?: string | null; // "ayer", "hace 3 días"… (solo reglas)
+  /** La frase dice que se repite ("todos los meses", "mensual", "en 12 cuotas") */
+  fijo?: boolean;
+  cuotas?: { numero: number; total: number } | null;
+  /** Nombre corto sugerido si se guarda como fijo ("Sillón", "Spotify") */
+  nombreSugerido?: string;
+  /** Nota para el usuario sobre algo que se dedujo (p. ej., el monto dividido en cuotas) */
+  aviso?: string;
   origen: "ia" | "reglas";
 }
 

@@ -97,6 +97,31 @@ function detectarTraspaso(t: string, config: Configuracion): { origen: Cuenta | 
   return null;
 }
 
+/**
+ * Nombre corto para un compromiso nuevo, a partir de la frase:
+ * "compré un sillón de 300.000 con la scotia todos los meses" → "Sillón".
+ */
+function nombreCorto(resto: string, config: Configuracion): string {
+  let n = ` ${resto} `;
+  // monto (con su preposición): "de 300.000", "por 45 mil", "5.990"
+  n = n.replace(/\s(?:de|por|en)?\s*\$?\s*\d+(?:[.,]\d+)*\s*(?:mil|lucas?|millones|millón|millon|palos?|pesos)?(?=\s)/gi, " ");
+  // banco: "con la scotia", "del bci", "desde el banco de chile"
+  for (const c of config.cuentas) {
+    for (const a of [c.nombre, ...c.alias].filter(Boolean).sort((x, y) => y.length - x.length)) {
+      const re = new RegExp(`\\s(?:con|de|del|desde|en|a|al)?\\s*(?:la|el|mi)?\\s*(?:cuenta\\s+(?:del?\\s+)?)?${a.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(?=\\s)`, "gi");
+      n = n.replace(re, " ");
+    }
+  }
+  // verbo inicial y frases de repetición
+  n = n
+    .replace(/\s(?:todos los meses|cada mes|mensualmente|mensual)(?=\s)/gi, " ")
+    .replace(/^\s*(?:hoy\s+|ayer\s+)?(?:compré|compre|pagué|pague|gasté|gaste|contraté|contrate|me suscribí a|me suscribi a|me suscribí|me suscribi|tomé|tome)\s+(?:a\s+)?(?:un|una|el|la|los|las)?\s*/i, " ")
+    .replace(/\s+/g, " ")
+    .trim()
+    .replace(/^(?:de la|de los|de las|del|de)\s+/i, "");
+  return n ? n.charAt(0).toUpperCase() + n.slice(1) : "";
+}
+
 export function interpretarConReglas(texto: string, config: Configuracion, hoy: string): Interpretacion {
   // 1. Fecha (y se saca del texto para que no se confunda con el monto)
   const fechaDetectada = extraerFecha(texto, hoy);
@@ -126,6 +151,28 @@ export function interpretarConReglas(texto: string, config: Configuracion, hoy: 
       origen: "reglas",
     };
   }
+
+  // 1c. ¿Se repite? "todos los meses", "mensual", "en 12 cuotas", "cuota 1 de 12".
+  //     Las cuotas se sacan del texto para que sus números no se confundan con el monto.
+  let cuotas: { numero: number; total: number } | null = null;
+  // "12 cuotas de 45 mil" / "cuota 3 de 24 … 25 mil": el monto es lo que se paga por cuota.
+  // "un sillón de 300.000 en 6 cuotas": el monto es el total y hay que dividirlo.
+  const montoEsPorCuota = /\bcuotas\s+de\s+\$?\d/.test(t) || /\bcuota\s+\d+\s+de\s+\d+/.test(t);
+  const reCuotas = [
+    /\bcuota\s+(\d+)\s+de\s+(\d+)\b/,
+    /\ben\s+(\d+)\s+cuotas\b/,
+    /\b(\d+)\s+cuotas\b/,
+  ];
+  for (const re of reCuotas) {
+    const m = re.exec(t);
+    if (!m) continue;
+    cuotas = m[2] ? { numero: +m[1], total: +m[2] } : { numero: 1, total: +m[1] };
+    resto = `${resto.slice(0, m.index)} ${resto.slice(m.index + m[0].length)}`.replace(/\s+/g, " ").trim();
+    t = sinTildes(resto);
+    break;
+  }
+  if (cuotas && (cuotas.total < 2 || cuotas.numero < 1 || cuotas.numero > cuotas.total)) cuotas = null;
+  const fijo = !!cuotas || /\b(todos los meses|cada mes|mensual|mensualmente|me suscribi|suscripcion)\b/.test(t);
 
   // 2. ¿Es un compromiso? ("hipotecario 1505", "sueldo", "netflix"…). Se saca del texto
   //    para que números del nombre (1505) no se confundan con el monto.
@@ -182,6 +229,12 @@ export function interpretarConReglas(texto: string, config: Configuracion, hoy: 
   // 5. Monto (si no se dijo y es un compromiso, se usa su monto esperado)
   let monto = extraerMonto(resto);
   if (monto === null && compromiso && compromiso.monto > 0) monto = compromiso.monto;
+  let aviso: string | undefined;
+  if (!compromiso && cuotas && monto !== null && !montoEsPorCuota) {
+    const total = monto;
+    monto = Math.round(total / cuotas.total);
+    aviso = `Dividí ${total.toLocaleString("es-CL")} en ${cuotas.total} cuotas de ${monto.toLocaleString("es-CL")}. Si la cuota es otra, corrígela.`;
+  }
 
   const faltantes: string[] = [];
   if (monto === null) faltantes.push("el monto");
@@ -201,6 +254,10 @@ export function interpretarConReglas(texto: string, config: Configuracion, hoy: 
     descripcion,
     compromiso: compromiso?.nombre ?? null,
     pregunta: faltantes.length ? `Falta ${faltantes.join(" y ")}: complétalo abajo.` : null,
+    fijo: !compromiso && fijo,
+    cuotas: compromiso ? null : cuotas,
+    aviso,
+    nombreSugerido: compromiso ? undefined : nombreCorto(resto, config) || undefined,
     origen: "reglas",
   };
 }

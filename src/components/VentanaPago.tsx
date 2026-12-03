@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { nuevoId } from "@/lib/almacen";
-import { mesRealDe, type ItemMes } from "@/lib/compromisos";
+import { mesRealDe, nombreMes, sumarMeses, type ItemMes } from "@/lib/compromisos";
 import { fechaLarga } from "@/lib/fechas";
 import { formatoCLP, type Configuracion, type Movimiento } from "@/lib/tipos";
 import { campo, soloDigitos } from "./comunes";
@@ -54,6 +54,17 @@ export default function VentanaPago({
   const descripcion = c.cuotas && pago.item.cuota ? `${c.nombre} (cuota ${pago.item.cuota}/${c.cuotas.total})` : c.nombre;
   const cuentas = config.cuentas.filter((x) => !x.archivada);
   const diferencia = monto - c.monto;
+
+  /** El compromiso ya no corre: termina el mes anterior a este, conservando sus pagos */
+  const terminar = () => {
+    const desde = nombreMes(pago.mes);
+    if (!confirm(`¿Dar por terminado "${c.nombre}"? Desde ${desde} ya no aparecerá como pendiente. Sus pagos anteriores se conservan.`)) return;
+    onConfig({
+      ...config,
+      compromisos: config.compromisos.map((x) => (x.id === c.id ? { ...x, fin: sumarMeses(pago.mes, -1) } : x)),
+    });
+    onCerrar();
+  };
 
   const guardar = () => {
     if (monto <= 0 || !cuentaId) return;
@@ -148,6 +159,9 @@ export default function VentanaPago({
             ✓ {esIngreso ? "Recibido" : "Pagado"}
           </button>
         </div>
+        <button onClick={terminar} className="w-full py-1 text-xs text-amber-300">
+          {esIngreso ? "Ya no llega" : "Ya no se paga"}: dar por terminado
+        </button>
       </div>
     </div>
   );

@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { nuevoId } from "@/lib/almacen";
 import { fechaLarga } from "@/lib/fechas";
 import { interpretarConReglas } from "@/lib/interpretar-reglas";
-import { CATEGORIA_TRASPASO, configActiva, hoyISO, type Configuracion, type Interpretacion, type Movimiento } from "@/lib/tipos";
+import { CATEGORIA_TRASPASO, configActiva, hoyISO, type Compromiso, type Configuracion, type Interpretacion, type Movimiento } from "@/lib/tipos";
 import ResumenHoy from "./ResumenHoy";
 import { ListaMovimientos, campo, soloDigitos } from "./comunes";
 
@@ -14,6 +14,12 @@ type Borrador = Omit<Movimiento, "id" | "creadoEn"> & {
   aviso?: string;
   origen: string;
   fechaDicha?: string | null;
+  /** Nuevo gasto/ingreso fijo: se crea un compromiso que se repite cada mes */
+  fijo: boolean;
+  nombreFijo: string;
+  cuotaNumero: number;
+  /** 0 = no es en cuotas */
+  cuotasTotal: number;
 };
 
 export default function Registrar({
@@ -121,6 +127,10 @@ export default function Registrar({
         pregunta: i.pregunta,
         aviso: i.aviso,
         origen: i.origen,
+        fijo: !!i.fijo,
+        nombreFijo: i.nombreSugerido || i.descripcion,
+        cuotaNumero: i.cuotas?.numero ?? 1,
+        cuotasTotal: i.cuotas?.total ?? 0,
       });
     } catch (e) {
       setError(e instanceof Error ? e.message : "Error al interpretar");
@@ -132,6 +142,26 @@ export default function Registrar({
   const confirmar = () => {
     if (!borrador || !borradorValido(borrador)) return;
     const esTraspaso = borrador.tipo === "traspaso";
+    const crearFijo = borrador.fijo && !esTraspaso && !borrador.compromisoId;
+    const mesMov = borrador.fecha.slice(0, 7);
+    const nuevoCompromiso: Compromiso | null =
+      crearFijo && borrador.tipo !== "traspaso"
+        ? {
+            id: nuevoId(),
+            nombre: borrador.nombreFijo.trim() || borrador.descripcion,
+            alias: [],
+            tipo: borrador.tipo,
+            monto: borrador.monto,
+            diaDelMes: Number(borrador.fecha.slice(8, 10)),
+            cuentaId: borrador.cuentaId,
+            categoria: borrador.categoria,
+            frecuencia: "mensual",
+            inicio: mesMov,
+            ...(borrador.cuotasTotal >= 2
+              ? { cuotas: { total: borrador.cuotasTotal, mesRef: mesMov, numeroRef: Math.min(borrador.cuotaNumero || 1, borrador.cuotasTotal) } }
+              : {}),
+          }
+        : null;
     const mov: Movimiento = {
       id: nuevoId(),
       creadoEn: new Date().toISOString(),
@@ -145,14 +175,17 @@ export default function Registrar({
         esTraspaso && borrador.descripcion.startsWith("Traspaso ")
           ? `Traspaso ${config.cuentas.find((c) => c.id === borrador.cuentaId)?.nombre} → ${config.cuentas.find((c) => c.id === borrador.cuentaDestinoId)?.nombre}`
           : borrador.descripcion,
-      compromisoId: esTraspaso ? null : borrador.compromisoId,
+      compromisoId: esTraspaso ? null : (nuevoCompromiso?.id ?? borrador.compromisoId),
       cuentaDestinoId: esTraspaso ? borrador.cuentaDestinoId : null,
       ...(esTraspaso ? { categoria: CATEGORIA_TRASPASO } : {}),
       textoOriginal: borrador.textoOriginal,
     };
     onGuardar([mov, ...movs]);
-    // El monto pagado pasa a ser el monto esperado del compromiso (montos que cambian, como el dividendo)
-    if (mov.compromisoId) {
+    if (nuevoCompromiso) {
+      // Nuevo gasto/ingreso fijo: queda en Compromisos y en la Proyección de los próximos meses
+      onConfig({ ...config, compromisos: [...config.compromisos, nuevoCompromiso] });
+    } else if (mov.compromisoId) {
+      // El monto pagado pasa a ser el monto esperado del compromiso (montos que cambian, como el dividendo)
       onConfig({
         ...config,
         compromisos: config.compromisos.map((c) => (c.id === mov.compromisoId ? { ...c, monto: mov.monto } : c)),
@@ -357,6 +390,53 @@ function TarjetaConfirmacion({
         </label>
         )}
       </div>
+      {borrador.tipo !== "traspaso" && !borrador.compromisoId && (
+        <div className="space-y-2 rounded-xl border border-slate-600 p-3">
+          <label className="flex items-center gap-2 text-sm">
+            <input type="checkbox" checked={borrador.fijo} onChange={(e) => set("fijo", e.target.checked)} />
+            Se repite todos los meses ({borrador.tipo === "ingreso" ? "ingreso fijo" : "gasto fijo"})
+          </label>
+          {!borrador.fijo && <p className="text-[11px] text-slate-500">Sin marcar: es un {borrador.tipo} variable, solo de esta vez.</p>}
+          {borrador.fijo && (
+            <>
+              <label className="block text-xs text-slate-400">
+                Nombre del compromiso
+                <input className={campo} value={borrador.nombreFijo} onChange={(e) => set("nombreFijo", e.target.value)} />
+              </label>
+              <div className="flex items-end gap-2 text-xs text-slate-400">
+                <label className="flex-1">
+                  Cuota
+                  <input
+                    className={campo}
+                    type="number"
+                    min={1}
+                    value={borrador.cuotasTotal ? borrador.cuotaNumero : ""}
+                    placeholder="—"
+                    disabled={!borrador.cuotasTotal}
+                    onChange={(e) => set("cuotaNumero", Math.max(1, Number(e.target.value) || 1))}
+                  />
+                </label>
+                <span className="pb-2">de</span>
+                <label className="flex-1">
+                  Total cuotas
+                  <input
+                    className={campo}
+                    type="number"
+                    min={0}
+                    value={borrador.cuotasTotal || ""}
+                    placeholder="no es en cuotas"
+                    onChange={(e) => set("cuotasTotal", Math.max(0, Number(e.target.value) || 0))}
+                  />
+                </label>
+              </div>
+              <p className="text-[11px] text-slate-400">
+                Se agregará a tus compromisos: día {Number(borrador.fecha.slice(8, 10))} de cada mes, {borrador.monto ? borrador.monto.toLocaleString("es-CL") : "?"}
+                {borrador.cuotasTotal >= 2 ? `, hasta la cuota ${borrador.cuotasTotal}` : ""}. Lo puedes ajustar o terminar en Ajustes.
+              </p>
+            </>
+          )}
+        </div>
+      )}
       {borrador.tipo === "traspaso" && borrador.cuentaId && borrador.cuentaId === borrador.cuentaDestinoId && (
         <p className="text-xs text-amber-300">Elige dos bancos distintos.</p>
       )}

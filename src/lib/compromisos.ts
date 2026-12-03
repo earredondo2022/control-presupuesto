@@ -30,6 +30,12 @@ export function cuotaEnMes(c: Compromiso, mes: Mes): number | null {
 export const mesUltimaCuota = (c: Compromiso): Mes | null =>
   c.cuotas ? sumarMeses(c.cuotas.mesRef, c.cuotas.total - c.cuotas.numeroRef) : null;
 
+/** Terminado: pasó su fecha de término, su único mes o su última cuota */
+export const estaTerminado = (c: Compromiso, mesHoy: Mes) =>
+  (!!c.fin && c.fin < mesHoy) ||
+  (c.frecuencia === "unico" && !!c.mesUnico && c.mesUnico < mesHoy) ||
+  (!!c.cuotas && (cuotaEnMes(c, mesHoy) ?? 0) > c.cuotas.total);
+
 /** ¿Corresponde pagar/recibir este compromiso en ese mes? */
 export function aplicaEnMes(c: Compromiso, mes: Mes): boolean {
   if (c.pausado) return false;

@@ -126,7 +126,7 @@ export default function Proyeccion({
         </p>
       </div>
 
-      {verTabla && <TablaCompleta meses={meses} config={config} mesHoy={mesHoy} />}
+      {verTabla && <TablaCompleta key={actual.mes} meses={meses} config={config} mesHoy={mesHoy} mesInicial={actual.mes} />}
 
       {pago && (
         <VentanaPago pago={pago} config={config} movs={movs} hoy={hoy} onMovs={onMovs} onConfig={onConfig} onCerrar={() => setPago(null)} />
@@ -307,10 +307,30 @@ function GrupoVariables({
   );
 }
 
-/** Tabla compromisos × meses, como la planilla */
-function TablaCompleta({ meses, config, mesHoy }: { meses: MesProyectado[]; config: Configuracion; mesHoy: string }) {
-  const filas = [...config.compromisos].sort((a, b) => (a.tipo === b.tipo ? 0 : a.tipo === "gasto" ? -1 : 1));
+/** Cuántos meses se ven a la vez en la tabla, para que los montos quepan completos en el teléfono */
+const MESES_VISIBLES = 3;
+
+/** Tabla compromisos × meses, como la planilla: 3 meses a la vez, con montos completos */
+function TablaCompleta({
+  meses,
+  config,
+  mesHoy,
+  mesInicial,
+}: {
+  meses: MesProyectado[];
+  config: Configuracion;
+  mesHoy: string;
+  mesInicial: string;
+}) {
+  const maxInicio = Math.max(0, meses.length - MESES_VISIBLES);
+  const [inicio, setInicio] = useState(() => Math.min(maxInicio, Math.max(0, meses.findIndex((m) => m.mes === mesInicial))));
+  const visibles = meses.slice(inicio, inicio + MESES_VISIBLES);
+  const monto = (n: number) => n.toLocaleString("es-CL");
   const celda = (mes: MesProyectado, id: string) => mes.items.find((i) => i.compromiso.id === id);
+  // Solo los compromisos que tienen algo en los meses que se ven
+  const filas = [...config.compromisos]
+    .sort((a, b) => (a.tipo === b.tipo ? 0 : a.tipo === "gasto" ? -1 : 1))
+    .filter((c) => visibles.some((m) => celda(m, c.id)));
   const color: Record<Estado, string> = {
     pagado: "bg-emerald-900/70 text-emerald-200",
     pendiente: "text-slate-200",
@@ -318,37 +338,40 @@ function TablaCompleta({ meses, config, mesHoy }: { meses: MesProyectado[]; conf
     proyectado: "text-rose-300/80",
   };
   const [abiertos, setAbiertos] = useState<Record<string, boolean>>({});
+  const titulo = (mes: string) => `${nombreMes(mes, false).slice(0, 3)} ${mes.slice(2, 4)}`;
+  const celdaNombre = "sticky left-0 truncate bg-slate-900 py-1.5 pr-2 text-left";
+  const celdaMonto = "px-1 py-1.5 tabular-nums";
 
   /** Fila agrupada de variables + (si está abierta) una sub-fila por categoría */
-  const FilasVariables = ({ tipo, titulo }: { tipo: "gasto" | "ingreso"; titulo: string }) => {
+  const FilasVariables = ({ tipo, nombre }: { tipo: "gasto" | "ingreso"; nombre: string }) => {
     const lista = (m: MesProyectado) => (tipo === "gasto" ? m.gastosVariables : m.ingresosVariables);
     const total = (m: MesProyectado) => lista(m).reduce((s, x) => s + x.monto, 0);
-    if (!meses.some((m) => total(m) > 0)) return null;
-    const categorias = [...new Set(meses.flatMap((m) => lista(m).map((x) => x.categoria)))].sort();
+    if (!visibles.some((m) => total(m) > 0)) return null;
+    const categorias = [...new Set(visibles.flatMap((m) => lista(m).map((x) => x.categoria)))].sort();
     const abierto = !!abiertos[tipo];
     const tono = tipo === "gasto" ? "text-rose-300" : "text-emerald-400";
     return (
       <>
         <tr className="cursor-pointer border-t border-slate-800 bg-slate-800/40" onClick={() => setAbiertos({ ...abiertos, [tipo]: !abierto })}>
-          <td className="sticky left-0 max-w-36 truncate bg-slate-900 pr-2 text-left">
+          <td className={celdaNombre}>
             <span className={`mr-1 inline-block text-[9px] text-slate-400 transition-transform ${abierto ? "rotate-90" : ""}`}>▶</span>
-            {titulo}
+            {nombre}
           </td>
-          {meses.map((m) => (
-            <td key={m.mes} className={`px-1.5 py-1 ${tono}`}>
-              {total(m) ? formatoCorto(total(m)) : ""}
+          {visibles.map((m) => (
+            <td key={m.mes} className={`${celdaMonto} ${tono}`}>
+              {total(m) ? monto(total(m)) : ""}
             </td>
           ))}
         </tr>
         {abierto &&
           categorias.map((cat) => (
             <tr key={cat} className="text-slate-400">
-              <td className="sticky left-0 max-w-36 truncate bg-slate-900 pl-4 pr-2 text-left">{cat}</td>
-              {meses.map((m) => {
+              <td className={`${celdaNombre} pl-4`}>{cat}</td>
+              {visibles.map((m) => {
                 const v = lista(m).filter((x) => x.categoria === cat).reduce((s, x) => s + x.monto, 0);
                 return (
-                  <td key={m.mes} className="px-1.5 py-0.5">
-                    {v ? formatoCorto(v) : ""}
+                  <td key={m.mes} className={celdaMonto}>
+                    {v ? monto(v) : ""}
                   </td>
                 );
               })}
@@ -358,72 +381,91 @@ function TablaCompleta({ meses, config, mesHoy }: { meses: MesProyectado[]; conf
     );
   };
 
+  const FilaTotal = ({ nombre, valor, clase }: { nombre: string; valor: (m: MesProyectado) => number; clase: (v: number) => string }) => (
+    <tr className="font-semibold">
+      <td className={`${celdaNombre} ${clase(1)}`}>{nombre}</td>
+      {visibles.map((m) => {
+        const v = valor(m);
+        return (
+          <td key={m.mes} className={`${celdaMonto} ${clase(v)}`}>
+            {v < 0 && "−"}
+            {monto(Math.abs(v))}
+          </td>
+        );
+      })}
+    </tr>
+  );
+
   return (
-    <div className="-mx-4 overflow-x-auto px-4">
-      <table className="text-right text-[11px]">
-        <thead>
-          <tr className="text-slate-400">
-            <th className="sticky left-0 bg-slate-900 pr-2 text-left font-normal">Compromiso</th>
-            {meses.map((m) => (
-              <th key={m.mes} className={`px-1.5 font-normal first-letter:uppercase ${m.mes === mesHoy ? "text-emerald-400" : ""}`}>
-                {nombreMes(m.mes, false).slice(0, 3)} {m.mes.slice(2, 4)}
-              </th>
+    <div className="rounded-2xl bg-slate-900/60 p-2">
+      {/* Navegación entre meses */}
+      <div className="mb-2 flex items-center justify-between">
+        <button
+          onClick={() => setInicio((i) => Math.max(0, i - 1))}
+          disabled={inicio === 0}
+          className="rounded-lg bg-slate-800 px-4 py-2 text-lg disabled:opacity-30"
+          aria-label="Meses anteriores"
+        >
+          ‹
+        </button>
+        <span className="text-xs text-slate-400 first-letter:uppercase">
+          {titulo(visibles[0].mes)} – {titulo(visibles[visibles.length - 1].mes)}
+        </span>
+        <button
+          onClick={() => setInicio((i) => Math.min(maxInicio, i + 1))}
+          disabled={inicio >= maxInicio}
+          className="rounded-lg bg-slate-800 px-4 py-2 text-lg disabled:opacity-30"
+          aria-label="Meses siguientes"
+        >
+          ›
+        </button>
+      </div>
+
+      <div className="overflow-x-auto">
+        <table className="w-full table-fixed text-right text-xs">
+          <colgroup>
+            <col className="w-[34%]" />
+            {visibles.map((m) => (
+              <col key={m.mes} />
             ))}
-          </tr>
-        </thead>
-        <tbody>
-          {filas.map((c) => (
-            <tr key={c.id} className="border-t border-slate-800">
-              <td className="sticky left-0 max-w-36 truncate bg-slate-900 pr-2 text-left">{c.nombre}</td>
-              {meses.map((m) => {
-                const i = celda(m, c.id);
-                return (
-                  <td key={m.mes} className={`px-1.5 py-1 ${i ? color[i.estado] : ""}`}>
-                    {i ? formatoCorto(i.monto) : ""}
-                  </td>
-                );
-              })}
+          </colgroup>
+          <thead>
+            <tr className="text-slate-400">
+              <th className="sticky left-0 bg-slate-900 pr-2 text-left font-normal">Compromiso</th>
+              {visibles.map((m) => (
+                <th key={m.mes} className={`px-1 font-normal first-letter:uppercase ${m.mes === mesHoy ? "text-emerald-400" : ""}`}>
+                  {titulo(m.mes)}
+                </th>
+              ))}
             </tr>
-          ))}
-          <FilasVariables tipo="gasto" titulo="Gastos variables" />
-          <FilasVariables tipo="ingreso" titulo="Ingresos variables" />
-          <tr className="border-t border-slate-600 font-semibold">
-            <td className="sticky left-0 bg-slate-900 pr-2 text-left text-rose-300">Gastos</td>
-            {meses.map((m) => (
-              <td key={m.mes} className="px-1.5 py-1 text-rose-300">
-                {formatoCorto(m.totalGastos)}
-              </td>
+          </thead>
+          <tbody>
+            {filas.map((c) => (
+              <tr key={c.id} className="border-t border-slate-800">
+                <td className={celdaNombre}>{c.nombre}</td>
+                {visibles.map((m) => {
+                  const i = celda(m, c.id);
+                  return (
+                    <td key={m.mes} className={`${celdaMonto} ${i ? color[i.estado] : ""}`}>
+                      {i ? monto(i.monto) : ""}
+                    </td>
+                  );
+                })}
+              </tr>
             ))}
-          </tr>
-          <tr className="font-semibold">
-            <td className="sticky left-0 bg-slate-900 pr-2 text-left text-emerald-400">Ingresos</td>
-            {meses.map((m) => (
-              <td key={m.mes} className="px-1.5 py-1 text-emerald-400">
-                {formatoCorto(m.totalIngresos)}
-              </td>
-            ))}
-          </tr>
-          <tr className="font-semibold">
-            <td className="sticky left-0 bg-slate-900 pr-2 text-left">Sobrante</td>
-            {meses.map((m) => (
-              <td key={m.mes} className={`px-1.5 py-1 ${m.neto >= 0 ? "" : "text-rose-300"}`}>
-                {m.neto < 0 && "−"}
-                {formatoCorto(Math.abs(m.neto))}
-              </td>
-            ))}
-          </tr>
-          <tr className="font-semibold">
-            <td className="sticky left-0 bg-slate-900 pr-2 text-left text-cyan-300">Saldo cierre</td>
-            {meses.map((m) => (
-              <td key={m.mes} className={`px-1.5 py-1 ${m.saldoCierre >= 0 ? "text-cyan-300" : "text-rose-300"}`}>
-                {m.saldoCierre < 0 && "−"}
-                {formatoCorto(Math.abs(m.saldoCierre))}
-              </td>
-            ))}
-          </tr>
-        </tbody>
-      </table>
-      <p className="mt-2 text-[11px] text-slate-500">Verde: pagado · rojo claro: proyectado · rojo: sin registrar.</p>
+            <FilasVariables tipo="gasto" nombre="Gastos variables" />
+            <FilasVariables tipo="ingreso" nombre="Ingresos variables" />
+            <tr className="border-t border-slate-600">
+              <td colSpan={visibles.length + 1} />
+            </tr>
+            <FilaTotal nombre="Gastos" valor={(m) => m.totalGastos} clase={() => "text-rose-300"} />
+            <FilaTotal nombre="Ingresos" valor={(m) => m.totalIngresos} clase={() => "text-emerald-400"} />
+            <FilaTotal nombre="Sobrante" valor={(m) => m.neto} clase={(v) => (v >= 0 ? "" : "text-rose-300")} />
+            <FilaTotal nombre="Saldo cierre" valor={(m) => m.saldoCierre} clase={(v) => (v >= 0 ? "text-cyan-300" : "text-rose-300")} />
+          </tbody>
+        </table>
+      </div>
+      <p className="mt-2 text-[11px] text-slate-500">Verde: pagado · rojo claro: proyectado · rojo: sin registrar. Usa ‹ › para ver otros meses.</p>
     </div>
   );
 }
