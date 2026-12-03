@@ -70,10 +70,7 @@ export default function Proyeccion({
 
   return (
     <section className="space-y-4">
-      <div className="rounded-2xl bg-slate-800 p-4 text-center">
-        <p className="text-xs text-slate-400">Hoy tienes en tus bancos</p>
-        <p className="text-2xl font-semibold">{formatoCLP(saldoTotal(hoy))}</p>
-      </div>
+      <TotalBancos config={config} movs={movs} hoy={hoy} total={saldoTotal(hoy)} />
 
       {/* Selector de mes */}
       <div className="-mx-4 flex gap-2 overflow-x-auto px-4 pb-1">
@@ -153,6 +150,40 @@ export default function Proyeccion({
 
       {verTabla && <TablaCompleta meses={meses} config={config} mesHoy={mesHoy} />}
     </section>
+  );
+}
+
+/** Total en bancos; al tocarlo se despliega el saldo de cada banco */
+function TotalBancos({ config, movs, hoy, total }: { config: Configuracion; movs: Movimiento[]; hoy: string; total: number }) {
+  const [abierto, setAbierto] = useState(false);
+  const bancos = config.cuentas
+    .map((c) => ({ ...c, saldo: saldoAl(c, movs, hoy) }))
+    .filter((c) => !c.archivada || c.saldo !== 0)
+    .sort((a, b) => b.saldo - a.saldo);
+
+  return (
+    <button
+      onClick={() => setAbierto(!abierto)}
+      aria-expanded={abierto}
+      className="block w-full rounded-2xl bg-slate-800 p-4 text-center"
+    >
+      <p className="text-xs text-slate-400">Hoy tienes en tus bancos</p>
+      <p className="text-2xl font-semibold">{formatoCLP(total)}</p>
+      <p className="mt-1 text-[11px] text-slate-500">{abierto ? "▲ ocultar detalle" : "▼ toca para ver cada banco"}</p>
+      {abierto && (
+        <ul className="mt-3 divide-y divide-slate-700 border-t border-slate-700 text-left text-sm">
+          {bancos.map((c) => (
+            <li key={c.id} className="flex justify-between py-2">
+              <span>
+                {c.nombre}
+                {c.esCuentaSueldo && <span className="ml-1 text-xs text-slate-500">(sueldo)</span>}
+              </span>
+              <span className={c.saldo < 0 ? "text-rose-300" : ""}>{formatoCLP(c.saldo)}</span>
+            </li>
+          ))}
+        </ul>
+      )}
+    </button>
   );
 }
 
