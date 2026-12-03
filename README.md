@@ -6,6 +6,27 @@ Los datos quedan **solo en el teléfono** (`localStorage`). GitHub Pages solo si
 
 - **App:** https://earredondo2022.github.io/control-presupuesto/
 
+## Tecnologías utilizadas
+
+- **Lenguaje:** TypeScript 5.
+- **Framework:** Next.js 15.5 con exportación estática (`output: "export"`) y React 19.1.
+- **Estilos:** Tailwind CSS 4.
+- **Datos:** `localStorage` del navegador. No hay base de datos ni servidor.
+- **Voz:** reconocimiento de voz del navegador (Web Speech API) en Android y el dictado del teclado en iPhone.
+- **PWA:** manifiesto de Next (`src/app/manifest.ts`) y service worker propio (`public/sw.js`).
+- **Hosting y despliegue:** GitHub Pages, publicado con GitHub Actions (Node 22 en la compilación).
+- **Desarrollo:** Node 24 en local, npm y ESLint 9 (`eslint-config-next`).
+
+## Servicios y costos
+
+Todo usa planes gratuitos y nada puede generar cobros:
+
+| Servicio | Plan | Límite del plan gratis | Si se supera |
+|---|---|---|---|
+| GitHub (repositorio público) | Free | — | — |
+| GitHub Actions | Free | Minutos ilimitados en repositorios públicos | — |
+| GitHub Pages | Free | Sitio de hasta 1 GB y unos 100 GB de transferencia al mes (límite blando) | GitHub avisa por correo o limita el sitio; no cobra |
+
 ## Cómo funciona
 
 1. Dictas la frase. En iPhone, el botón 🎤 abre el teclado para usar su micrófono (el reconocimiento de voz del navegador se cuelga en la app instalada); en Android usa el reconocimiento del navegador y se corta solo a los 12 segundos.
