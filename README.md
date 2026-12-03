@@ -1,36 +1,63 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# Mi Presupuesto
 
-## Getting Started
+PWA personal para iPhone y Android que registra gastos e ingresos **hablando**: *"ayer gasté 20 mil en la feria con la scotia"*, *"hoy cobré mi sueldo"*, *"se cobró el hipotecario 1505"*.
 
-First, run the development server:
+Los datos quedan **solo en el teléfono** (`localStorage`). GitHub Pages solo sirve la app; no hay servidor ni base de datos.
 
-```bash
+- **App:** https://earredondo2022.github.io/control-presupuesto/
+
+## Cómo funciona
+
+1. Dictas la frase (botón 🎤 en Android/Chrome, o el micrófono del teclado en iPhone).
+2. El **intérprete por reglas** (`src/lib/interpretar-reglas.ts`) la convierte en un movimiento en el mismo teléfono, sin internet, usando las palabras clave que defines en Ajustes:
+   - palabras de ingreso (suman) y de gasto (restan); si aparecen ambas, gana gasto
+   - apodos de cada banco ("la scotia", "cuenta rut")
+   - palabras por categoría, por hijos y por compromiso
+   - fechas (`src/lib/fechas.ts`): hoy, ayer, anteayer, hace 3 días, el lunes, el 28, el 28 de noviembre, 28/11… nunca a futuro
+3. Revisas la tarjeta de confirmación (muestra si suma o resta y la fecha entendida), corriges si hace falta y guardas.
+
+Patrón recomendado: **cuándo + gasté/cobré + monto + en qué + qué cuenta**.
+
+## Pestañas
+
+- **Registrar**: dictado y confirmación.
+- **Calendario**: días con ingresos y gastos, detalle del día, saldo por banco y gastos por categoría (con total de hijos).
+- **Proyección**: mes a mes, compromisos pagados / pendientes / sin registrar / proyectados, gastos variables agrupados (se despliegan uno a uno), sobrante del mes, saldo estimado al cierre y tabla completa tipo planilla.
+- **Ajustes**: bancos (con el saldo de hoy y cuadre de diferencias), palabras clave, hijos, categorías, compromisos y respaldo.
+
+**Compromisos**: pagos e ingresos fijos (dividendos, créditos en cuotas, servicios, sueldo, arriendos). Cada uno tiene día de pago o fecha variable, cuenta, frecuencia (mensual, ciertos meses, una vez), desde/hasta, pausa, cuotas (avanzan solas) y la opción de contarlo para el mes siguiente.
+
+**Cuadre de saldo**: al corregir el saldo de un banco, la diferencia con lo esperado se puede registrar como "gasto sin detalle", para que quede visible en Gastos variables.
+
+## Respaldo
+
+**Ajustes → Respaldo**: *Descargar* guarda un archivo `presupuesto-AAAA-MM-DD.json` con todo (configuración y movimientos); *Restaurar* lo carga y reemplaza lo que hay en el teléfono. Sirve para pasar los datos a otro teléfono o recuperarlos.
+
+## Desarrollo
+
+```powershell
+npm install
 npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+Abre http://localhost:3000.
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+## Publicación (GitHub Pages)
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+Cada `push` a `main` ejecuta `.github/workflows/publicar.yml`: compila el sitio estático (`next build` → `out/`) y lo publica en GitHub Pages bajo `/control-presupuesto/`.
 
-## Learn More
+Configuración única en GitHub: **Settings → Pages → Source: GitHub Actions**.
 
-To learn more about Next.js, take a look at the following resources:
+## Datos personales
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+La carpeta `datos-personales/` (planilla, script de importación y respaldos) está excluida de git y **nunca** se sube.
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+## Estructura
 
-## Deploy on Vercel
-
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
-
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+- `src/app/page.tsx` y `src/components/`: pantallas
+- `src/lib/interpretar-reglas.ts` y `src/lib/fechas.ts`: intérprete por reglas
+- `src/lib/compromisos.ts`: cuotas, frecuencias y proyección mensual
+- `src/lib/almacen.ts`: almacenamiento local y respaldo
+- `src/lib/tipos.ts`: modelo de datos y configuración inicial
+- `src/app/manifest.ts`, `public/sw.js`, `public/icon-*.png`: PWA
+- `supabase/schema.sql`: esquema para una futura sincronización entre dispositivos (no se usa aún)

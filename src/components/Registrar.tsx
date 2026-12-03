@@ -1,0 +1,309 @@
+"use client";
+
+import { useRef, useState } from "react";
+import { nuevoId } from "@/lib/almacen";
+import { fechaLarga } from "@/lib/fechas";
+import { interpretarConReglas } from "@/lib/interpretar-reglas";
+import { configActiva, hoyISO, type Configuracion, type Interpretacion, type Movimiento } from "@/lib/tipos";
+import { ListaMovimientos, campo, soloDigitos } from "./comunes";
+
+// Borrador editable que se muestra en la tarjeta de confirmación
+type Borrador = Omit<Movimiento, "id" | "creadoEn"> & {
+  pregunta: string | null;
+  aviso?: string;
+  origen: string;
+  fechaDicha?: string | null;
+};
+
+export default function Registrar({
+  config,
+  movs,
+  onGuardar,
+  onConfig,
+}: {
+  config: Configuracion;
+  movs: Movimiento[];
+  onGuardar: (m: Movimiento[]) => void;
+  onConfig: (c: Configuracion) => void;
+}) {
+  const [texto, setTexto] = useState("");
+  const [cargando, setCargando] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [borrador, setBorrador] = useState<Borrador | null>(null);
+  const [escuchando, setEscuchando] = useState(false);
+  const reconocimiento = useRef<SpeechRecognitionLike | null>(null);
+  const activa = configActiva(config);
+
+  const hayMicPropio = typeof window !== "undefined" && !!(window.SpeechRecognition || window.webkitSpeechRecognition);
+
+  const dictar = () => {
+    const Clase = window.SpeechRecognition || window.webkitSpeechRecognition;
+    if (!Clase) return;
+    if (escuchando) {
+      reconocimiento.current?.stop();
+      return;
+    }
+    const r = new Clase();
+    r.lang = "es-CL";
+    r.interimResults = true;
+    r.continuous = false;
+    r.onresult = (e) => setTexto(Array.from(e.results).map((res) => res[0].transcript).join(" "));
+    r.onerror = () => setError("No pude usar el micrófono. Prueba con el micrófono del teclado.");
+    r.onend = () => setEscuchando(false);
+    reconocimiento.current = r;
+    setError(null);
+    setEscuchando(true);
+    r.start();
+  };
+
+  const interpretar = async () => {
+    if (!texto.trim()) return;
+    setCargando(true);
+    setError(null);
+    try {
+      // Sin IA todo ocurre en el teléfono: no necesita internet.
+      // Todo ocurre en el teléfono: no necesita internet.
+      const i: Interpretacion & { aviso?: string } = interpretarConReglas(texto, activa, hoyISO());
+      setBorrador({
+        fecha: i.fecha || hoyISO(),
+        fechaDicha: i.fechaDicha,
+        tipo: i.tipo,
+        monto: i.monto ?? 0,
+        cuentaId: activa.cuentas.find((c) => c.nombre === i.cuenta)?.id ?? null,
+        categoria: config.categorias.includes(i.categoria) ? i.categoria : "Otros",
+        descripcion: i.descripcion,
+        compromisoId: config.compromisos.find((g) => g.nombre === i.compromiso)?.id ?? null,
+        textoOriginal: texto,
+        pregunta: i.pregunta,
+        aviso: i.aviso,
+        origen: i.origen,
+      });
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Error al interpretar");
+    } finally {
+      setCargando(false);
+    }
+  };
+
+  const confirmar = () => {
+    if (!borrador || borrador.monto <= 0 || !borrador.cuentaId) return;
+    const mov: Movimiento = {
+      id: nuevoId(),
+      creadoEn: new Date().toISOString(),
+      fecha: borrador.fecha,
+      tipo: borrador.tipo,
+      monto: borrador.monto,
+      cuentaId: borrador.cuentaId,
+      categoria: borrador.categoria,
+      descripcion: borrador.descripcion,
+      compromisoId: borrador.compromisoId,
+      textoOriginal: borrador.textoOriginal,
+    };
+    onGuardar([mov, ...movs]);
+    // El monto pagado pasa a ser el monto esperado del compromiso (montos que cambian, como el dividendo)
+    if (mov.compromisoId) {
+      onConfig({
+        ...config,
+        compromisos: config.compromisos.map((c) => (c.id === mov.compromisoId ? { ...c, monto: mov.monto } : c)),
+      });
+    }
+    setBorrador(null);
+    setTexto("");
+  };
+
+  return (
+    <section className="space-y-4">
+      <div className="rounded-2xl bg-slate-800 p-4">
+        <label htmlFor="frase" className="mb-2 block text-sm text-slate-300">
+          Dime qué pasó con tu plata
+        </label>
+        <textarea
+          id="frase"
+          value={texto}
+          onChange={(e) => setTexto(e.target.value)}
+          rows={3}
+          placeholder='Ej: "ayer gasté 20 mil en la feria con la scotia"'
+          className="w-full resize-none rounded-xl bg-slate-900 p-3 text-base outline-none ring-emerald-500 focus:ring-2"
+        />
+        <div className="mt-3 flex gap-2">
+          {hayMicPropio && (
+            <button
+              onClick={dictar}
+              className={`rounded-xl px-4 py-3 text-lg ${escuchando ? "animate-pulse bg-red-600" : "bg-slate-700"}`}
+              aria-label={escuchando ? "Detener dictado" : "Dictar"}
+            >
+              🎤
+            </button>
+          )}
+          <button
+            onClick={interpretar}
+            disabled={cargando || !texto.trim()}
+            className="flex-1 rounded-xl bg-emerald-600 py-3 font-medium disabled:opacity-50"
+          >
+            {cargando ? "Interpretando…" : "Interpretar"}
+          </button>
+        </div>
+        {!hayMicPropio && (
+          <p className="mt-2 text-xs text-slate-400">Tip: usa el micrófono del teclado de tu teléfono para dictar.</p>
+        )}
+        {error && <p className="mt-2 text-sm text-red-400">{error}</p>}
+        <details className="mt-3 text-xs text-slate-400">
+          <summary className="cursor-pointer">¿Cómo decirlo?</summary>
+          <p className="mt-2">
+            <b>cuándo</b> + <b>gasté / cobré…</b> + <b>monto</b> + <b>en qué</b> + <b>qué cuenta</b>
+          </p>
+          <ul className="mt-1 list-disc pl-4">
+            <li>hoy gasté 25 mil en la feria con la scotia</li>
+            <li>ayer ingresaron 10.000 al banco de chile</li>
+            <li>hace 3 días pagué 32.500 de luz con el bci</li>
+            <li>el lunes / el 28 / el 28 de noviembre / 28/11…</li>
+          </ul>
+          <p className="mt-1">Las palabras que reconoce se cambian en Ajustes.</p>
+        </details>
+      </div>
+
+      {borrador && (
+        <TarjetaConfirmacion
+          config={activa}
+          borrador={borrador}
+          onCambio={setBorrador}
+          onConfirmar={confirmar}
+          onCancelar={() => setBorrador(null)}
+        />
+      )}
+
+      {movs.length > 0 && (
+        <div>
+          <h2 className="mb-2 text-sm text-slate-400">Últimos movimientos</h2>
+          <ListaMovimientos config={config} movs={movs.slice(0, 5)} />
+        </div>
+      )}
+    </section>
+  );
+}
+
+function TarjetaConfirmacion({
+  config,
+  borrador,
+  onCambio,
+  onConfirmar,
+  onCancelar,
+}: {
+  config: Configuracion;
+  borrador: Borrador;
+  onCambio: (b: Borrador) => void;
+  onConfirmar: () => void;
+  onCancelar: () => void;
+}) {
+  const set = <K extends keyof Borrador>(k: K, v: Borrador[K]) => onCambio({ ...borrador, [k]: v });
+
+  return (
+    <div className="space-y-3 rounded-2xl border border-emerald-700 bg-slate-800 p-4">
+      <div className="flex items-center justify-between">
+        <h2 className="font-semibold">¿Lo registro así?</h2>
+        <span className="text-xs text-slate-400">{borrador.origen === "ia" ? "Interpretado con IA" : "Interpretado por reglas"}</span>
+      </div>
+      {borrador.aviso && <p className="text-xs text-amber-400">{borrador.aviso}</p>}
+      {borrador.pregunta && <p className="rounded-lg bg-amber-900/40 p-2 text-sm text-amber-200">{borrador.pregunta}</p>}
+
+      <p className={`text-center text-2xl font-semibold ${borrador.tipo === "ingreso" ? "text-emerald-400" : "text-rose-300"}`}>
+        {borrador.tipo === "ingreso" ? "+ Suma" : "− Resta"} {borrador.monto ? borrador.monto.toLocaleString("es-CL") : "?"}
+      </p>
+      <p className="text-center text-sm text-slate-300">
+        {fechaLarga(borrador.fecha)}
+        {borrador.fechaDicha && <span className="text-slate-400"> (entendí “{borrador.fechaDicha}”)</span>}
+      </p>
+
+      <div className="grid grid-cols-2 gap-2">
+        <label className="text-xs text-slate-400">
+          Tipo
+          <select className={campo} value={borrador.tipo} onChange={(e) => set("tipo", e.target.value as Borrador["tipo"])}>
+            <option value="gasto">Gasto (resta)</option>
+            <option value="ingreso">Ingreso (suma)</option>
+          </select>
+        </label>
+        <label className="text-xs text-slate-400">
+          Monto
+          <input
+            className={campo}
+            inputMode="numeric"
+            value={borrador.monto ? borrador.monto.toLocaleString("es-CL") : ""}
+            onChange={(e) => set("monto", soloDigitos(e.target.value))}
+          />
+        </label>
+        <label className="text-xs text-slate-400">
+          Cuenta
+          <select className={campo} value={borrador.cuentaId ?? ""} onChange={(e) => set("cuentaId", e.target.value || null)}>
+            <option value="">— Elegir —</option>
+            {config.cuentas.map((c) => (
+              <option key={c.id} value={c.id}>
+                {c.nombre}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label className="text-xs text-slate-400">
+          Fecha
+          <input type="date" className={campo} value={borrador.fecha} onChange={(e) => set("fecha", e.target.value)} />
+        </label>
+        <label className="col-span-2 text-xs text-slate-400">
+          Categoría
+          <select className={campo} value={borrador.categoria} onChange={(e) => set("categoria", e.target.value)}>
+            {config.categorias.map((c) => (
+              <option key={c}>{c}</option>
+            ))}
+          </select>
+        </label>
+        <label className="col-span-2 text-xs text-slate-400">
+          Descripción
+          <input className={campo} value={borrador.descripcion} onChange={(e) => set("descripcion", e.target.value)} />
+        </label>
+        <label className="col-span-2 text-xs text-slate-400">
+          Compromiso (pago o ingreso fijo)
+          <select className={campo} value={borrador.compromisoId ?? ""} onChange={(e) => set("compromisoId", e.target.value || null)}>
+            <option value="">Ninguno (gasto o ingreso suelto)</option>
+            {config.compromisos
+              .filter((g) => g.tipo === borrador.tipo)
+              .map((g) => (
+                <option key={g.id} value={g.id}>
+                  {g.nombre}
+                </option>
+              ))}
+          </select>
+        </label>
+      </div>
+
+      <div className="flex gap-2">
+        <button onClick={onCancelar} className="flex-1 rounded-xl bg-slate-700 py-3">
+          Cancelar
+        </button>
+        <button
+          onClick={onConfirmar}
+          disabled={borrador.monto <= 0 || !borrador.cuentaId}
+          className="flex-1 rounded-xl bg-emerald-600 py-3 font-medium disabled:opacity-50"
+        >
+          ✓ Guardar
+        </button>
+      </div>
+    </div>
+  );
+}
+
+/* Tipos mínimos de la Web Speech API (no vienen en lib.dom de TypeScript) */
+interface SpeechRecognitionLike {
+  lang: string;
+  interimResults: boolean;
+  continuous: boolean;
+  start(): void;
+  stop(): void;
+  onresult: ((e: { results: ArrayLike<ArrayLike<{ transcript: string }>> }) => void) | null;
+  onerror: (() => void) | null;
+  onend: (() => void) | null;
+}
+
+declare global {
+  interface Window {
+    SpeechRecognition?: new () => SpeechRecognitionLike;
+    webkitSpeechRecognition?: new () => SpeechRecognitionLike;
+  }
+}
