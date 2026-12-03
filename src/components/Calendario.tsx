@@ -20,6 +20,8 @@ export default function Calendario({
   const hoy = hoyISO();
   const [mes, setMes] = useState(hoy.slice(0, 7)); // YYYY-MM
   const [diaSel, setDiaSel] = useState<string | null>(hoy);
+  // Categoría desplegada en "Gastos del mes por categoría"
+  const [categoriaAbierta, setCategoriaAbierta] = useState<string | null>(null);
 
   const [anio, mesNum] = mes.split("-").map(Number);
   const diasEnMes = new Date(anio, mesNum, 0).getDate();
@@ -187,17 +189,47 @@ export default function Calendario({
               </span>
             </div>
           )}
-          {gastosPorCategoria.map(([cat, monto]) => (
-            <div key={cat} className="mb-2">
-              <div className="flex justify-between text-sm">
-                <span>{cat}</span>
-                <span>{formatoCLP(monto)}</span>
+          {gastosPorCategoria.map(([cat, monto]) => {
+            const abierta = categoriaAbierta === cat;
+            const registros = movs
+              .filter((m) => m.fecha.startsWith(mes) && m.tipo === "gasto" && m.categoria === cat)
+              .sort((a, b) => b.fecha.localeCompare(a.fecha));
+            return (
+              <div key={cat} className={`mb-2 ${abierta ? "-mx-2 rounded-xl bg-slate-900/50 px-2 py-2" : ""}`}>
+                <button
+                  onClick={() => setCategoriaAbierta(abierta ? null : cat)}
+                  aria-expanded={abierta}
+                  className="block w-full text-left"
+                >
+                  <div className="flex items-center justify-between gap-2 text-sm">
+                    <span className="min-w-0">
+                      {cat}
+                      <span className="ml-1 text-xs text-slate-500">
+                        ({registros.length} registro{registros.length === 1 ? "" : "s"})
+                      </span>
+                    </span>
+                    <span className="flex shrink-0 items-center gap-2">
+                      {formatoCLP(monto)}
+                      <span className="text-xs text-slate-400">{abierta ? "▲" : "▼"}</span>
+                    </span>
+                  </div>
+                  <div className="mt-1 h-2 rounded bg-slate-700">
+                    <div className="h-2 rounded bg-rose-400" style={{ width: `${(monto / totalGastos) * 100}%` }} />
+                  </div>
+                </button>
+                {abierta && (
+                  <div className="mt-2">
+                    <ListaMovimientos
+                      config={config}
+                      movs={registros}
+                      onBorrar={(id) => onCambiar(movs.filter((m) => m.id !== id))}
+                      onCambiar={(m) => onCambiar(movs.map((x) => (x.id === m.id ? m : x)))}
+                    />
+                  </div>
+                )}
               </div>
-              <div className="mt-1 h-2 rounded bg-slate-700">
-                <div className="h-2 rounded bg-rose-400" style={{ width: `${(monto / totalGastos) * 100}%` }} />
-              </div>
-            </div>
-          ))}
+            );
+          })}
         </div>
       )}
       </div>

@@ -146,7 +146,9 @@ export default function Proyeccion({
         </p>
       </div>
 
-      {verTabla && <TablaCompleta key={actual.mes} meses={meses} config={config} mesHoy={mesHoy} mesInicial={actual.mes} />}
+      {verTabla && (
+          <TablaCompleta key={actual.mes} meses={meses} config={config} mesHoy={mesHoy} mesInicial={actual.mes} onConfig={onConfig} />
+        )}
 
       </div>
       {pago && (
@@ -201,7 +203,7 @@ function TarjetaMes({
               {c.cuotas && i.cuota !== null && ` · cuota ${i.cuota}/${c.cuotas.total}`}
             </p>
           </div>
-          {esActual && i.estado !== "pagado" ? (
+          {i.estado !== "pagado" ? (
             <MontoDelMes item={i} mes={mes.mes} config={config} onConfig={onConfig} />
           ) : (
             <span className={`text-sm ${c.tipo === "ingreso" ? "text-emerald-400" : "text-rose-300"}`}>{formatoCLP(i.monto)}</span>
@@ -344,11 +346,13 @@ function TablaCompleta({
   config,
   mesHoy,
   mesInicial,
+  onConfig,
 }: {
   meses: MesProyectado[];
   config: Configuracion;
   mesHoy: string;
   mesInicial: string;
+  onConfig: (c: Configuracion) => void;
 }) {
   // Ancho real de la tabla, para decidir cuántos meses mostrar
   const contenedor = useRef<HTMLDivElement | null>(null);
@@ -379,6 +383,8 @@ function TablaCompleta({
   const [abiertos, setAbiertos] = useState<Record<string, boolean>>({});
   // Celda pagada desplegada: se muestra el detalle de ese pago debajo de su fila
   const [celdaAbierta, setCeldaAbierta] = useState<{ id: string; mes: string } | null>(null);
+  // Celda no pagada en edición: se muestra el editor del monto de ese mes debajo de su fila
+  const [celdaEditando, setCeldaEditando] = useState<{ id: string; mes: string } | null>(null);
   const titulo = (mes: string) => `${nombreMes(mes, false).slice(0, 3)} ${mes.slice(2, 4)}`;
   const celdaNombre = "sticky left-0 break-words bg-slate-900 py-1.5 pr-2 text-left leading-tight";
   const celdaMonto = "px-1 py-1.5 tabular-nums";
@@ -491,18 +497,54 @@ function TablaCompleta({
                     {visibles.map((m) => {
                       const i = celda(m, c.id);
                       const tocable = i?.estado === "pagado" && i.pagos.length > 0;
+                      const editable = !!i && i.estado !== "pagado";
                       const esta = abierta?.mes === m.mes;
+                      const editandoEsta = celdaEditando?.id === c.id && celdaEditando.mes === m.mes;
                       return (
                         <td
                           key={m.mes}
-                          onClick={tocable ? () => setCeldaAbierta(esta ? null : { id: c.id, mes: m.mes }) : undefined}
-                          className={`${celdaMonto} ${i ? color[i.estado] : ""} ${tocable ? "cursor-pointer" : ""} ${esta ? "ring-1 ring-inset ring-emerald-300" : ""}`}
+                          onClick={
+                            tocable
+                              ? () => {
+                                  setCeldaEditando(null);
+                                  setCeldaAbierta(esta ? null : { id: c.id, mes: m.mes });
+                                }
+                              : editable
+                                ? () => {
+                                    setCeldaAbierta(null);
+                                    setCeldaEditando(editandoEsta ? null : { id: c.id, mes: m.mes });
+                                  }
+                                : undefined
+                          }
+                          className={`${celdaMonto} ${i ? color[i.estado] : ""} ${tocable || editable ? "cursor-pointer" : ""} ${
+                            esta || editandoEsta ? "ring-1 ring-inset ring-emerald-300" : ""
+                          }`}
                         >
                           {i ? monto(i.monto) : ""}
                         </td>
                       );
                     })}
                   </tr>
+                  {celdaEditando?.id === c.id &&
+                    (() => {
+                      const m = visibles.find((x) => x.mes === celdaEditando.mes);
+                      const item = m ? celda(m, c.id) : undefined;
+                      return m && item ? (
+                        <tr>
+                          <td colSpan={visibles.length + 1} className="pb-2">
+                            <MontoDelMes
+                              key={`${c.id}-${m.mes}`}
+                              item={item}
+                              mes={m.mes}
+                              config={config}
+                              onConfig={onConfig}
+                              abierto
+                              onCerrar={() => setCeldaEditando(null)}
+                            />
+                          </td>
+                        </tr>
+                      ) : null;
+                    })()}
                   {pagosAbiertos.length > 0 && (
                     <tr>
                       <td colSpan={visibles.length + 1} className="pb-2 text-left">
@@ -528,7 +570,8 @@ function TablaCompleta({
         </table>
       </div>
       <p className="mt-2 text-[11px] text-slate-500">
-        Verde: pagado (tócalo para ver el detalle) · rojo claro: proyectado · rojo: sin registrar. Usa ‹ › para ver otros meses.
+        Verde: pagado (tócalo para ver el detalle) · rojo claro: proyectado · rojo: sin registrar. Toca un monto no pagado para cambiarlo. Usa ‹ › para ver
+        otros meses.
       </p>
     </div>
   );

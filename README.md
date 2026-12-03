@@ -29,7 +29,7 @@ Patrón recomendado: **cuándo + gasté/cobré + monto + en qué + qué cuenta**
 
 **Fijo o variable al registrar**: en la tarjeta de confirmación, la casilla *Se repite todos los meses* crea un compromiso nuevo (con cuotas opcionales: *"cuota 3 de 24"*). Se marca sola con *"todos los meses"*, *"mensual"*, *"en 12 cuotas"*. Con *"de 300.000 en 6 cuotas"* el monto se toma como total y se divide; con *"12 cuotas de 45 mil"* es lo que se paga por cuota.
 
-**Montos que cambian (UF)**: en los pendientes del mes, el ✎ junto al monto ajusta ese compromiso solo para el mes actual; los demás meses siguen con el monto habitual. Un pago ya registrado se corrige desde su detalle (*Cambiar monto*).
+**Montos que cambian (UF)**: el ✎ junto al monto de un compromiso no pagado (pendientes del mes, cuadro del mes en Proyección o una celda de la tabla completa) cambia el monto de ese mes; con *Usar también para los meses siguientes* pasa a ser el nuevo monto habitual desde ese mes, y los meses anteriores conservan el suyo. Un pago ya registrado se corrige desde su detalle (*Cambiar monto*).
 
 **Terminar un compromiso**: en Ajustes → Compromisos (*Dar por terminado*: último pago este mes o ya no se paga desde este mes) o desde un pendiente (*Ya no se paga*). Los terminados quedan aparte con su historial y se pueden reactivar.
 
