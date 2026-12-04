@@ -2,7 +2,8 @@
 
 import { Fragment, useEffect, useMemo, useRef, useState } from "react";
 import { describirDia, mesDe, nombreMes, proyectar, sumarMeses, type Estado, type ItemMes, type MesProyectado } from "@/lib/compromisos";
-import { formatoCLP, formatoNumero, hoyISO, type Configuracion, type Movimiento } from "@/lib/tipos";
+import { descargarArchivo, tablaProyeccionCSV } from "@/lib/exportar";
+import { formatoCLP,formatoNumero, hoyISO, type Configuracion, type Movimiento } from "@/lib/tipos";
 import { ListaMovimientos, saldoAl } from "./comunes";
 import DetalleRegistro from "./DetalleMovimiento";
 import MontoDelMes from "./MontoDelMes";
@@ -569,6 +570,12 @@ function TablaCompleta({
           </tbody>
         </table>
       </div>
+      <button
+        onClick={() => descargarArchivo(tablaProyeccionCSV(meses, config), `proyeccion-${hoyISO()}.csv`, "text/csv;charset=utf-8")}
+        className="mt-2 w-full rounded-lg bg-slate-800 py-2 text-xs text-emerald-400"
+      >
+        ⬇ Exportar tabla completa ({meses.length} meses) a Excel
+      </button>
       <p className="mt-2 text-[11px] text-slate-500">
         Verde: pagado (tócalo para ver el detalle) · rojo claro: proyectado · rojo: sin registrar. Toca un monto no pagado para cambiarlo. Usa ‹ › para ver
         otros meses.
