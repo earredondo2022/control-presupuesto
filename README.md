@@ -59,7 +59,16 @@ Patrón recomendado: **cuándo + gasté/cobré + monto + en qué + qué cuenta**
 
 **Cuadre de saldo**: al corregir el saldo de un banco, la diferencia con lo esperado se puede registrar como "gasto sin detalle", para que quede visible en Gastos variables.
 
-**Bloqueo con Face ID**: en Ajustes → *Bloqueo con Face ID* → *Activar*. Se crea una llave de acceso de este sitio ("Bloqueo de Mi Presupuesto") en la app Contraseñas del iPhone. Desde ahí la app pide Face ID al abrirla y al volver a ella después de 1 minuto en segundo plano; si Face ID falla, el iPhone ofrece su código. Para desactivarlo también hay que identificarse. Si se borra la llave en Contraseñas, la pantalla de bloqueo permite crear otra (pide Face ID o el código). Es una barrera para quien tome el teléfono desbloqueado: los datos siguen guardados sin cifrar, y la llave no viaja en el respaldo (es de cada teléfono). En Android usa la huella o el bloqueo de pantalla.
+**Bloqueo con Face ID**: en Ajustes → *Bloqueo con Face ID* → *Activar*. Se crea una llave de acceso de este sitio ("Bloqueo de Mi Presupuesto") en la app Contraseñas del iPhone. Desde ahí la app pide Face ID al abrirla y al volver a ella después de 1 minuto en segundo plano. Para desactivarlo también hay que identificarse. Es una barrera para quien tome el teléfono desbloqueado: los datos siguen guardados sin cifrar, y la llave no viaja en el respaldo (es de cada teléfono). En Android usa la huella o el bloqueo de pantalla.
+
+**Si falla Face ID**, el código es el mismo con el que se desbloquea el iPhone (la app no tiene código propio):
+
+1. El iPhone vuelve a intentar con Face ID.
+2. Si falla otra vez, ofrece **ingresar el código**: se escribe el código del iPhone y la app se desbloquea.
+3. Si se toca *Cancelar*, la app muestra "Se canceló o no se pudo verificar"; basta tocar **Desbloquear con Face ID** de nuevo.
+4. Si se borró la llave en Contraseñas, el desbloqueo falla siempre: en la pantalla de bloqueo, *¿Borraste la llave de acceso en Contraseñas? Crear una nueva* crea otra (pide Face ID o el código del iPhone).
+
+El código lo verifica el iPhone; la app nunca lo ve ni lo guarda. Si se cambia el código del iPhone, la app usa el nuevo sin hacer nada.
 
 ## Respaldo
 
