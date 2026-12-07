@@ -14,6 +14,7 @@ Los datos quedan **solo en el teléfono** (`localStorage`). GitHub Pages solo si
 - **Datos:** `localStorage` del navegador. No hay base de datos ni servidor.
 - **Voz:** reconocimiento de voz del navegador (Web Speech API) en Android y el dictado del teclado en iPhone.
 - **PWA:** manifiesto de Next (`src/app/manifest.ts`) y service worker propio (`public/sw.js`).
+- **Bloqueo con Face ID:** WebAuthn del navegador con una llave de acceso (passkey) del teléfono (`src/lib/bloqueo.ts`). No usa servidor ni servicios externos.
 - **Hosting y despliegue:** GitHub Pages, publicado con GitHub Actions (Node 22 en la compilación).
 - **Desarrollo:** Node 24 en local, npm y ESLint 9 (`eslint-config-next`).
 
@@ -46,7 +47,7 @@ Patrón recomendado: **cuándo + gasté/cobré + monto + en qué + qué cuenta**
 - **Registrar**: dictado y confirmación.
 - **Calendario**: días con ingresos y gastos, detalle del día, saldo por banco y gastos por categoría (con total de hijos).
 - **Proyección**: mes a mes, compromisos pagados / pendientes / sin registrar / proyectados, gastos variables agrupados (se despliegan uno a uno), sobrante del mes, saldo estimado al cierre y tabla completa tipo planilla.
-- **Ajustes**: bancos (con el saldo de hoy y cuadre de diferencias), palabras clave, hijos, categorías, compromisos y respaldo.
+- **Ajustes**: bancos (con el saldo de hoy y cuadre de diferencias), palabras clave, hijos, categorías, compromisos, respaldo y bloqueo con Face ID.
 
 **Fijo o variable al registrar**: en la tarjeta de confirmación, la casilla *Se repite todos los meses* crea un compromiso nuevo (con cuotas opcionales: *"cuota 3 de 24"*). Se marca sola con *"todos los meses"*, *"mensual"*, *"en 12 cuotas"*. Con *"de 300.000 en 6 cuotas"* el monto se toma como total y se divide; con *"12 cuotas de 45 mil"* es lo que se paga por cuota.
 
@@ -57,6 +58,8 @@ Patrón recomendado: **cuándo + gasté/cobré + monto + en qué + qué cuenta**
 **Compromisos**: pagos e ingresos fijos (dividendos, créditos en cuotas, servicios, sueldo, arriendos). Cada uno tiene día de pago o fecha variable, cuenta, frecuencia (mensual, ciertos meses, una vez), desde/hasta, pausa, cuotas (avanzan solas) y la opción de contarlo para el mes siguiente.
 
 **Cuadre de saldo**: al corregir el saldo de un banco, la diferencia con lo esperado se puede registrar como "gasto sin detalle", para que quede visible en Gastos variables.
+
+**Bloqueo con Face ID**: en Ajustes → *Bloqueo con Face ID* → *Activar*. Se crea una llave de acceso de este sitio ("Bloqueo de Mi Presupuesto") en la app Contraseñas del iPhone. Desde ahí la app pide Face ID al abrirla y al volver a ella después de 1 minuto en segundo plano; si Face ID falla, el iPhone ofrece su código. Para desactivarlo también hay que identificarse. Si se borra la llave en Contraseñas, la pantalla de bloqueo permite crear otra (pide Face ID o el código). Es una barrera para quien tome el teléfono desbloqueado: los datos siguen guardados sin cifrar, y la llave no viaja en el respaldo (es de cada teléfono). En Android usa la huella o el bloqueo de pantalla.
 
 ## Respaldo
 
@@ -87,5 +90,6 @@ La carpeta `datos-personales/` (planilla, script de importación y respaldos) es
 - `src/lib/interpretar-reglas.ts` y `src/lib/fechas.ts`: intérprete por reglas
 - `src/lib/compromisos.ts`: cuotas, frecuencias y proyección mensual
 - `src/lib/almacen.ts`: almacenamiento local y respaldo
+- `src/lib/bloqueo.ts` y `src/components/Bloqueo.tsx`: bloqueo con Face ID (WebAuthn)
 - `src/lib/tipos.ts`: modelo de datos y configuración inicial
 - `src/app/manifest.ts`, `public/sw.js`, `public/icon-*.png`: PWA

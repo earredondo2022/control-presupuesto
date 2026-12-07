@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { exportarRespaldo, importarRespaldo, nuevoId } from "@/lib/almacen";
 import { hoyISO, type Configuracion, type Cuenta, type Movimiento } from "@/lib/tipos";
+import { AjusteBloqueo } from "./Bloqueo";
 import { CampoLista, campo, saldoAl, soloDigitos } from "./comunes";
 import EditorCompromisos from "./EditorCompromisos";
 
@@ -12,12 +13,14 @@ export default function Ajustes({
   onConfig,
   onImportado,
   onMovs,
+  onBloquear,
 }: {
   config: Configuracion;
   movs: Movimiento[];
   onConfig: (c: Configuracion) => void;
   onImportado: () => void;
   onMovs: (m: Movimiento[]) => void;
+  onBloquear: () => void;
 }) {
   const [nuevaCategoria, setNuevaCategoria] = useState("");
 
@@ -268,6 +271,10 @@ export default function Ajustes({
         </div>
       </Bloque>
 
+      {/* ---------------- Bloqueo ---------------- */}
+      <Bloque titulo="Bloqueo con Face ID" ayuda="Pide Face ID (o el código del teléfono) para abrir la app.">
+        <AjusteBloqueo onBloquear={onBloquear} />
+      </Bloque>
     </section>
   );
 }
