@@ -2,8 +2,9 @@
 
 import { Fragment, useMemo, useState } from "react";
 import { fechaLarga } from "@/lib/fechas";
-import { configActiva, esCategoriaHijos, formatoCLP, formatoNumero, hoyISO, type Configuracion, type Movimiento } from "@/lib/tipos";
-import { ListaMovimientos, saldoAl } from "./comunes";
+import { cartola, saldoAl } from "@/lib/saldos";
+import { configActiva, esCategoriaHijos, formatoCLP, formatoNumero, hoyISO, type Configuracion, type Cuenta, type Movimiento } from "@/lib/tipos";
+import { ListaMovimientos } from "./comunes";
 
 const DIAS = ["L", "M", "M", "J", "V", "S", "D"];
 const z = (n: number) => String(n).padStart(2, "0");
@@ -22,6 +23,9 @@ export default function Calendario({
   const [diaSel, setDiaSel] = useState<string | null>(hoy);
   // Categoría desplegada en "Gastos del mes por categoría"
   const [categoriaAbierta, setCategoriaAbierta] = useState<string | null>(null);
+  // Banco desplegado en "Saldo por banco" (muestra sus movimientos del mes)
+  const [bancoAbierto, setBancoAbierto] = useState<string | null>(null);
+  const [recientesPrimero, setRecientesPrimero] = useState(true);
 
   const [anio, mesNum] = mes.split("-").map(Number);
   const diasEnMes = new Date(anio, mesNum, 0).getDate();
@@ -157,18 +161,44 @@ export default function Calendario({
 
       {/* Saldo por banco */}
       <div className="rounded-2xl bg-slate-800/60 p-4">
-        <h2 className="mb-3 text-sm text-slate-400">
+        <h2 className="text-sm text-slate-400">
           Saldo por banco {esMesActual ? "hoy" : `al ${fechaLarga(corte)}`}
         </h2>
-        {saldos.map((c) => (
-          <div key={c.id} className="flex justify-between py-1">
-            <span>
-              {c.nombre}
-              {c.esCuentaSueldo && <span className="ml-1 text-xs text-slate-500">(sueldo)</span>}
-            </span>
-            <span className={c.saldo < 0 ? "text-rose-300" : ""}>{formatoCLP(c.saldo)}</span>
-          </div>
-        ))}
+        {saldos.length > 0 && <p className="mb-3 text-xs text-slate-500">Toca un banco para ver sus movimientos del mes.</p>}
+        {saldos.map((c) => {
+          const abierto = bancoAbierto === c.id;
+          return (
+            <div key={c.id} className={abierto ? "-mx-2 mb-2 rounded-xl bg-slate-900/50 px-2 py-1" : ""}>
+              <button
+                onClick={() => setBancoAbierto(abierto ? null : c.id)}
+                aria-expanded={abierto}
+                className="flex w-full items-center justify-between gap-2 py-1 text-left"
+              >
+                <span>
+                  {c.nombre}
+                  {c.esCuentaSueldo && <span className="ml-1 text-xs text-slate-500">(sueldo)</span>}
+                </span>
+                <span className="flex shrink-0 items-center gap-2">
+                  <span className={c.saldo < 0 ? "text-rose-300" : ""}>{formatoCLP(c.saldo)}</span>
+                  <span className="text-xs text-slate-400">{abierto ? "▲" : "▼"}</span>
+                </span>
+              </button>
+              {abierto && (
+                <MovimientosDelBanco
+                  config={config}
+                  cuenta={c}
+                  movs={movs}
+                  desde={`${mes}-01`}
+                  hasta={finDeMes}
+                  nombreMes={nombreMes}
+                  recientesPrimero={recientesPrimero}
+                  onOrden={() => setRecientesPrimero(!recientesPrimero)}
+                  onCambiar={onCambiar}
+                />
+              )}
+            </div>
+          );
+        })}
         <div className="mt-2 flex justify-between border-t border-slate-700 pt-2 font-semibold">
           <span>Total</span>
           <span className={total < 0 ? "text-rose-300" : "text-emerald-400"}>{formatoCLP(total)}</span>
@@ -234,6 +264,75 @@ export default function Calendario({
       )}
       </div>
     </section>
+  );
+}
+
+/** Movimientos de un banco en el mes (ingresos, gastos y traspasos), por fecha y con el saldo después de cada uno */
+function MovimientosDelBanco({
+  config,
+  cuenta,
+  movs,
+  desde,
+  hasta,
+  nombreMes,
+  recientesPrimero,
+  onOrden,
+  onCambiar,
+}: {
+  config: Configuracion;
+  cuenta: Cuenta;
+  movs: Movimiento[];
+  desde: string;
+  hasta: string;
+  nombreMes: string;
+  recientesPrimero: boolean;
+  onOrden: () => void;
+  onCambiar: (m: Movimiento[]) => void;
+}) {
+  const c = cartola(cuenta, movs, desde, hasta);
+  const lista = c.lineas.map((l) => l.mov);
+  if (recientesPrimero) lista.reverse();
+  const saldos = Object.fromEntries(c.lineas.map((l) => [l.mov.id, l.saldo]));
+
+  return (
+    <div className="space-y-2 pb-2 pt-1 text-sm">
+      <div className="flex items-center justify-between gap-2 text-xs text-slate-400">
+        <span>Saldo al iniciar el mes: {formatoCLP(c.saldoInicial)}</span>
+        {lista.length > 1 && (
+          <button onClick={onOrden} className="shrink-0 rounded-lg bg-slate-800 px-2 py-1 text-slate-300">
+            {recientesPrimero ? "Más recientes primero" : "Más antiguos primero"} ⇅
+          </button>
+        )}
+      </div>
+      {lista.length ? (
+        <ListaMovimientos
+          config={config}
+          movs={lista}
+          cuentaId={cuenta.id}
+          saldos={saldos}
+          onBorrar={(id) => onCambiar(movs.filter((m) => m.id !== id))}
+          onCambiar={(m) => onCambiar(movs.map((x) => (x.id === m.id ? m : x)))}
+        />
+      ) : (
+        <p className="rounded-xl bg-slate-800/60 p-3 text-slate-400 first-letter:uppercase">
+          Sin movimientos en {nombreMes}.
+        </p>
+      )}
+      <div className="grid grid-cols-3 gap-2 text-center text-xs">
+        <div>
+          <p className="text-slate-400">Entró</p>
+          <p className="text-emerald-400">+{formatoCLP(c.entradas)}</p>
+        </div>
+        <div>
+          <p className="text-slate-400">Salió</p>
+          <p className="text-rose-300">−{formatoCLP(c.salidas)}</p>
+        </div>
+        <div>
+          <p className="text-slate-400">Saldo final</p>
+          <p className={c.saldoFinal < 0 ? "text-rose-300" : ""}>{formatoCLP(c.saldoFinal)}</p>
+        </div>
+      </div>
+    </div>
   );
 }
 

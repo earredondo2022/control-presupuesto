@@ -15,7 +15,8 @@ Los datos quedan **solo en el teléfono** (`localStorage`). GitHub Pages solo si
 - **Voz:** reconocimiento de voz del navegador (Web Speech API) en Android y el dictado del teclado en iPhone.
 - **PWA:** manifiesto de Next (`src/app/manifest.ts`) y service worker propio (`public/sw.js`).
 - **Bloqueo con Face ID:** WebAuthn del navegador con una llave de acceso (passkey) del teléfono (`src/lib/bloqueo.ts`). No usa servidor ni servicios externos.
-- **Hosting y despliegue:** GitHub Pages, publicado con GitHub Actions (Node 22 en la compilación).
+- **Hosting y despliegue:** GitHub Pages, publicado con GitHub Actions (Node 22 en la compilación). Las pruebas corren antes de publicar.
+- **Pruebas:** Vitest 5 (pruebas unitarias de `src/lib`).
 - **Desarrollo:** Node 24 en local, npm y ESLint 9 (`eslint-config-next`).
 
 ## Servicios y costos
@@ -45,7 +46,7 @@ Patrón recomendado: **cuándo + gasté/cobré + monto + en qué + qué cuenta**
 ## Pestañas
 
 - **Registrar**: dictado y confirmación.
-- **Calendario**: días con ingresos y gastos, detalle del día, saldo por banco y gastos por categoría (con total de hijos).
+- **Calendario**: días con ingresos y gastos, detalle del día, saldo por banco (con sus movimientos del mes) y gastos por categoría (con total de hijos).
 - **Proyección**: mes a mes, compromisos pagados / pendientes / sin registrar / proyectados, gastos variables agrupados (se despliegan uno a uno), sobrante del mes, saldo estimado al cierre y tabla completa tipo planilla.
 - **Ajustes**: bancos (con el saldo de hoy y cuadre de diferencias), palabras clave, hijos, categorías, compromisos, respaldo y bloqueo con Face ID.
 
@@ -56,6 +57,8 @@ Patrón recomendado: **cuándo + gasté/cobré + monto + en qué + qué cuenta**
 **Terminar un compromiso**: en Ajustes → Compromisos (*Dar por terminado*: último pago este mes o ya no se paga desde este mes) o desde un pendiente (*Ya no se paga*). Los terminados quedan aparte con su historial y se pueden reactivar.
 
 **Compromisos**: pagos e ingresos fijos (dividendos, créditos en cuotas, servicios, sueldo, arriendos). Cada uno tiene día de pago o fecha variable, cuenta, frecuencia (mensual, ciertos meses, una vez), desde/hasta, pausa, cuotas (avanzan solas) y la opción de contarlo para el mes siguiente.
+
+**Movimientos por banco**: en Calendario → *Saldo por banco*, al tocar un banco se despliegan sus ingresos, gastos y traspasos del mes que se está viendo, ordenados por fecha (el botón ⇅ cambia entre más recientes o más antiguos primero). Cada movimiento muestra con su signo si entró (+) o salió (−) de ese banco y el saldo que quedó después; un traspaso suma en el banco que lo recibe y resta en el que lo envía. Arriba va el saldo al iniciar el mes y abajo lo que entró, lo que salió y el saldo final. Con ‹ › se cambia de mes.
 
 **Cuadre de saldo**: al corregir el saldo de un banco, la diferencia con lo esperado se puede registrar como "gasto sin detalle", para que quede visible en Gastos variables.
 
@@ -83,9 +86,17 @@ npm run dev
 
 Abre http://localhost:3000.
 
+## Pruebas
+
+```powershell
+npm test
+```
+
+Corre las pruebas unitarias con Vitest (`src/lib/*.test.ts`): saldos y movimientos por banco, fechas dichas, intérprete por reglas y compromisos (cuotas, estados y proyección). No necesitan internet, navegador ni cuentas. `npm run test:watch` las vuelve a correr al guardar. Se corren antes de cada commit y también en GitHub Actions antes de publicar: si una falla, no se publica.
+
 ## Publicación (GitHub Pages)
 
-Cada `push` a `main` ejecuta `.github/workflows/publicar.yml`: compila el sitio estático (`next build` → `out/`) y lo publica en GitHub Pages bajo `/control-presupuesto/`.
+Cada `push` a `main` ejecuta `.github/workflows/publicar.yml`: corre las pruebas, compila el sitio estático (`next build` → `out/`) y lo publica en GitHub Pages bajo `/control-presupuesto/`.
 
 Configuración única en GitHub: **Settings → Pages → Source: GitHub Actions**.
 
@@ -98,6 +109,8 @@ La carpeta `datos-personales/` (planilla, script de importación y respaldos) es
 - `src/app/page.tsx` y `src/components/`: pantallas
 - `src/lib/interpretar-reglas.ts` y `src/lib/fechas.ts`: intérprete por reglas
 - `src/lib/compromisos.ts`: cuotas, frecuencias y proyección mensual
+- `src/lib/saldos.ts`: saldos y movimientos por banco (cartola del mes)
+- `src/lib/*.test.ts` y `vitest.config.mts`: pruebas unitarias
 - `src/lib/almacen.ts`: almacenamiento local y respaldo
 - `src/lib/bloqueo.ts` y `src/components/Bloqueo.tsx`: bloqueo con Face ID (WebAuthn)
 - `src/lib/tipos.ts`: modelo de datos y configuración inicial

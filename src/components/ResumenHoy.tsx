@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { describirDia, mesDe, nombreMes, resumenMes } from "@/lib/compromisos";
 import { formatoCLP, hoyISO, type Configuracion, type Movimiento } from "@/lib/tipos";
-import { saldoAl } from "./comunes";
+import { saldoAl } from "@/lib/saldos";
 import MontoDelMes from "./MontoDelMes";
 import VentanaPago, { type PagoPendiente } from "./VentanaPago";
 

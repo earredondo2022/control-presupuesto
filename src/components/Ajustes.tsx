@@ -4,7 +4,8 @@ import { useState } from "react";
 import { exportarRespaldo, importarRespaldo, nuevoId } from "@/lib/almacen";
 import { hoyISO, type Configuracion, type Cuenta, type Movimiento } from "@/lib/tipos";
 import { AjusteBloqueo } from "./Bloqueo";
-import { CampoLista, campo, saldoAl, soloDigitos } from "./comunes";
+import { saldoAl } from "@/lib/saldos";
+import { CampoLista, campo, soloDigitos } from "./comunes";
 import EditorCompromisos from "./EditorCompromisos";
 
 export default function Ajustes({
