@@ -9,6 +9,8 @@
 //   el 28, el día 28                   el 28 de noviembre (de 2026)
 //   28/11, 28-11-2026
 // Nunca devuelve una fecha futura: "el 28" dicho el 3 de diciembre es el 28 de noviembre.
+// Si ese mes no tiene el día, sigue hacia atrás: "el 31" dicho el 3 de diciembre es el
+// 31 de octubre, y "el 29 de febrero" es el del último año bisiesto.
 
 export const sinTildes = (s: string) => s.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
 
@@ -31,6 +33,20 @@ const aISO = (d: Date) => {
 const crear = (anio: number, mes0: number, dia: number) => new Date(anio, mes0, dia, 12);
 
 const valida = (d: Date, dia: number, mes0: number) => d.getDate() === dia && d.getMonth() === mes0;
+
+/**
+ * La fecha más reciente, hasta hoy, que tenga ese día. Parte de (anio, mes0) y
+ * retrocede de a `paso` meses: 1 para "el 31" (salta los meses de 30 días),
+ * 12 para "el 29 de febrero" (salta los años no bisiestos).
+ */
+function ultimaQueExista(hoy: Date, anio: number, mes0: number, dia: number, paso: number): Date | null {
+  for (let i = 0; i <= 8; i++) {
+    const f = crear(anio, mes0 - i * paso, dia);
+    // Si el día no existe en ese mes, Date se pasa al mes siguiente y cambia el día
+    if (f.getDate() === dia && f <= hoy) return f;
+  }
+  return null;
+}
 
 export interface FechaDetectada {
   fecha: string;
@@ -57,11 +73,12 @@ export function extraerFecha(texto: string, hoyISO: string): FechaDetectada {
   // 28/11, 28-11, 28/11/2026
   if ((r = /\b(\d{1,2})[/-](\d{1,2})(?:[/-](\d{2,4}))?\b/.exec(t))) {
     const dia = +r[1], mes0 = +r[2] - 1;
-    let anio = r[3] ? +r[3] : a;
-    if (anio < 100) anio += 2000;
-    let f = crear(anio, mes0, dia);
-    if (!r[3] && f > hoy) f = crear(anio - 1, mes0, dia);
-    if (valida(f, dia, mes0)) return resultado(f, r.index, r[0].length, `${dia} de ${MESES[mes0]}`);
+    if (mes0 >= 0 && mes0 <= 11) {
+      let anio = r[3] ? +r[3] : a;
+      if (anio < 100) anio += 2000;
+      const f = r[3] ? crear(anio, mes0, dia) : ultimaQueExista(hoy, anio, mes0, dia, 12);
+      if (f && valida(f, dia, mes0)) return resultado(f, r.index, r[0].length, `${dia} de ${MESES[mes0]}`);
+    }
   }
 
   // el 28 de noviembre (de 2026)
@@ -69,9 +86,8 @@ export function extraerFecha(texto: string, hoyISO: string): FechaDetectada {
   if ((r = reMes.exec(t))) {
     const dia = +r[1];
     const mes0 = r[2] === "setiembre" ? 8 : MESES.indexOf(r[2]);
-    let f = crear(r[3] ? +r[3] : a, mes0, dia);
-    if (!r[3] && f > hoy) f = crear(a - 1, mes0, dia);
-    if (valida(f, dia, mes0)) return resultado(f, r.index, r[0].length, `${dia} de ${MESES[mes0]}`);
+    const f = r[3] ? crear(+r[3], mes0, dia) : ultimaQueExista(hoy, a, mes0, dia, 12);
+    if (f && valida(f, dia, mes0)) return resultado(f, r.index, r[0].length, `${dia} de ${MESES[mes0]}`);
   }
 
   // hace 3 días / hace una semana / hace dos semanas
@@ -102,11 +118,8 @@ export function extraerFecha(texto: string, hoyISO: string): FechaDetectada {
   // el 28 / el día 28 (sin "mil", "lucas" ni puntos de miles después)
   if ((r = /\bel\s+(?:dia\s+)?(\d{1,2})\b(?![.,]\d|\s*(?:mil|lucas?|luca|millon|millones|pesos|palos?)\b)/.exec(t))) {
     const dia = +r[1];
-    if (dia >= 1 && dia <= 31) {
-      let f = crear(a, m - 1, dia);
-      if (f > hoy || !valida(f, dia, m - 1)) f = crear(a, m - 2, dia);
-      if (valida(f, dia, f.getMonth())) return resultado(f, r.index, r[0].length, `el ${dia}`);
-    }
+    const f = dia >= 1 && dia <= 31 ? ultimaQueExista(hoy, a, m - 1, dia, 1) : null;
+    if (f) return resultado(f, r.index, r[0].length, `el ${dia}`);
   }
 
   // hoy / hoy mismo / hoy día: se quita del texto

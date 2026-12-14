@@ -41,6 +41,14 @@ describe("interpretarConReglas", () => {
     });
   });
 
+  it("'el 31' a comienzos de un mes que sigue a uno de 30 días no se toma como monto ni como hoy", () => {
+    expect(interpretar("el 31 pagué la luz 45 mil")).toMatchObject({
+      fecha: "2026-10-31",
+      fechaDicha: "el 31",
+      monto: 45_000,
+    });
+  });
+
   it("el sueldo es ingreso y va a la cuenta del sueldo; si falta el monto, lo pregunta", () => {
     expect(interpretar("hoy cobré mi sueldo")).toMatchObject({
       tipo: "ingreso",

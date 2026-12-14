@@ -50,6 +50,17 @@ describe("extraerFecha", () => {
     expect(fecha("el 28", "2027-01-02")).toBe("2026-12-28");
   });
 
+  it("si el mes anterior no tiene ese día, busca el último mes que lo tenga", () => {
+    // Noviembre tiene 30 días: "el 31" dicho el 3 de diciembre es el 31 de octubre
+    expect(extraerFecha("el 31 pagué la luz", HOY)).toMatchObject({ fecha: "2026-10-31", dicho: "el 31", resto: "pagué la luz" });
+    expect(fecha("el 31", "2026-12-31")).toBe("2026-12-31"); // hoy mismo
+    // En marzo, "el 30" y "el 31" saltan febrero y caen en enero
+    expect(fecha("el 30", "2026-03-05")).toBe("2026-01-30");
+    expect(fecha("el 31", "2026-03-05")).toBe("2026-01-31");
+    expect(fecha("el 29", "2028-03-05")).toBe("2028-02-29"); // 2028 es bisiesto
+    expect(fecha("el 31", "2026-05-10")).toBe("2026-03-31"); // abril tiene 30
+  });
+
   it("no confunde un monto con el día", () => {
     expect(extraerFecha("gasté el 15 mil en bencina", HOY).dicho).toBeNull();
     expect(extraerFecha("pagué el 20 lucas", HOY).dicho).toBeNull();
@@ -59,6 +70,12 @@ describe("extraerFecha", () => {
     expect(fecha("el 28 de noviembre")).toBe("2026-11-28");
     expect(fecha("el 5 de diciembre")).toBe("2025-12-05"); // aún no llega este año
     expect(fecha("3 de marzo de 2025")).toBe("2025-03-03");
+  });
+
+  it("el 29 de febrero sin año es el del último año bisiesto", () => {
+    expect(extraerFecha("el 29 de febrero pagué el gas", HOY)).toMatchObject({ fecha: "2024-02-29", dicho: "29 de febrero", resto: "pagué el gas" });
+    expect(fecha("29/02")).toBe("2024-02-29");
+    expect(fecha("29/2/2026")).toBe(HOY); // con año, si no existe no se toma como fecha
   });
 
   it("fechas con barra o guion", () => {
